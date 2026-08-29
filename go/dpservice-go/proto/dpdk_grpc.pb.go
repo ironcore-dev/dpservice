@@ -22,50 +22,53 @@ import (
 const _ = grpc.SupportPackageIsVersion7
 
 const (
-	DPDKironcore_CheckInitialized_FullMethodName         = "/dpdkironcore.v1.DPDKironcore/CheckInitialized"
-	DPDKironcore_Initialize_FullMethodName               = "/dpdkironcore.v1.DPDKironcore/Initialize"
-	DPDKironcore_GetVersion_FullMethodName               = "/dpdkironcore.v1.DPDKironcore/GetVersion"
-	DPDKironcore_ListInterfaces_FullMethodName           = "/dpdkironcore.v1.DPDKironcore/ListInterfaces"
-	DPDKironcore_GetInterface_FullMethodName             = "/dpdkironcore.v1.DPDKironcore/GetInterface"
-	DPDKironcore_CreateInterface_FullMethodName          = "/dpdkironcore.v1.DPDKironcore/CreateInterface"
-	DPDKironcore_DeleteInterface_FullMethodName          = "/dpdkironcore.v1.DPDKironcore/DeleteInterface"
-	DPDKironcore_ListPrefixes_FullMethodName             = "/dpdkironcore.v1.DPDKironcore/ListPrefixes"
-	DPDKironcore_CreatePrefix_FullMethodName             = "/dpdkironcore.v1.DPDKironcore/CreatePrefix"
-	DPDKironcore_DeletePrefix_FullMethodName             = "/dpdkironcore.v1.DPDKironcore/DeletePrefix"
-	DPDKironcore_ListLoadBalancerPrefixes_FullMethodName = "/dpdkironcore.v1.DPDKironcore/ListLoadBalancerPrefixes"
-	DPDKironcore_CreateLoadBalancerPrefix_FullMethodName = "/dpdkironcore.v1.DPDKironcore/CreateLoadBalancerPrefix"
-	DPDKironcore_DeleteLoadBalancerPrefix_FullMethodName = "/dpdkironcore.v1.DPDKironcore/DeleteLoadBalancerPrefix"
-	DPDKironcore_CreateVip_FullMethodName                = "/dpdkironcore.v1.DPDKironcore/CreateVip"
-	DPDKironcore_GetVip_FullMethodName                   = "/dpdkironcore.v1.DPDKironcore/GetVip"
-	DPDKironcore_DeleteVip_FullMethodName                = "/dpdkironcore.v1.DPDKironcore/DeleteVip"
-	DPDKironcore_CreateLoadBalancer_FullMethodName       = "/dpdkironcore.v1.DPDKironcore/CreateLoadBalancer"
-	DPDKironcore_GetLoadBalancer_FullMethodName          = "/dpdkironcore.v1.DPDKironcore/GetLoadBalancer"
-	DPDKironcore_DeleteLoadBalancer_FullMethodName       = "/dpdkironcore.v1.DPDKironcore/DeleteLoadBalancer"
-	DPDKironcore_ListLoadBalancers_FullMethodName        = "/dpdkironcore.v1.DPDKironcore/ListLoadBalancers"
-	DPDKironcore_CreateLoadBalancerTarget_FullMethodName = "/dpdkironcore.v1.DPDKironcore/CreateLoadBalancerTarget"
-	DPDKironcore_ListLoadBalancerTargets_FullMethodName  = "/dpdkironcore.v1.DPDKironcore/ListLoadBalancerTargets"
-	DPDKironcore_DeleteLoadBalancerTarget_FullMethodName = "/dpdkironcore.v1.DPDKironcore/DeleteLoadBalancerTarget"
-	DPDKironcore_CreateNat_FullMethodName                = "/dpdkironcore.v1.DPDKironcore/CreateNat"
-	DPDKironcore_GetNat_FullMethodName                   = "/dpdkironcore.v1.DPDKironcore/GetNat"
-	DPDKironcore_DeleteNat_FullMethodName                = "/dpdkironcore.v1.DPDKironcore/DeleteNat"
-	DPDKironcore_ListLocalNats_FullMethodName            = "/dpdkironcore.v1.DPDKironcore/ListLocalNats"
-	DPDKironcore_CreateNeighborNat_FullMethodName        = "/dpdkironcore.v1.DPDKironcore/CreateNeighborNat"
-	DPDKironcore_DeleteNeighborNat_FullMethodName        = "/dpdkironcore.v1.DPDKironcore/DeleteNeighborNat"
-	DPDKironcore_ListNeighborNats_FullMethodName         = "/dpdkironcore.v1.DPDKironcore/ListNeighborNats"
-	DPDKironcore_ListRoutes_FullMethodName               = "/dpdkironcore.v1.DPDKironcore/ListRoutes"
-	DPDKironcore_CreateRoute_FullMethodName              = "/dpdkironcore.v1.DPDKironcore/CreateRoute"
-	DPDKironcore_DeleteRoute_FullMethodName              = "/dpdkironcore.v1.DPDKironcore/DeleteRoute"
-	DPDKironcore_CheckVniInUse_FullMethodName            = "/dpdkironcore.v1.DPDKironcore/CheckVniInUse"
-	DPDKironcore_ResetVni_FullMethodName                 = "/dpdkironcore.v1.DPDKironcore/ResetVni"
-	DPDKironcore_ListFirewallRules_FullMethodName        = "/dpdkironcore.v1.DPDKironcore/ListFirewallRules"
-	DPDKironcore_CreateFirewallRule_FullMethodName       = "/dpdkironcore.v1.DPDKironcore/CreateFirewallRule"
-	DPDKironcore_GetFirewallRule_FullMethodName          = "/dpdkironcore.v1.DPDKironcore/GetFirewallRule"
-	DPDKironcore_DeleteFirewallRule_FullMethodName       = "/dpdkironcore.v1.DPDKironcore/DeleteFirewallRule"
-	DPDKironcore_GetFirewallParams_FullMethodName        = "/dpdkironcore.v1.DPDKironcore/GetFirewallParams"
-	DPDKironcore_SetFirewallParams_FullMethodName        = "/dpdkironcore.v1.DPDKironcore/SetFirewallParams"
-	DPDKironcore_CaptureStart_FullMethodName             = "/dpdkironcore.v1.DPDKironcore/CaptureStart"
-	DPDKironcore_CaptureStop_FullMethodName              = "/dpdkironcore.v1.DPDKironcore/CaptureStop"
-	DPDKironcore_CaptureStatus_FullMethodName            = "/dpdkironcore.v1.DPDKironcore/CaptureStatus"
+	DPDKironcore_CheckInitialized_FullMethodName          = "/dpdkironcore.v1.DPDKironcore/CheckInitialized"
+	DPDKironcore_Initialize_FullMethodName                = "/dpdkironcore.v1.DPDKironcore/Initialize"
+	DPDKironcore_GetVersion_FullMethodName                = "/dpdkironcore.v1.DPDKironcore/GetVersion"
+	DPDKironcore_ListInterfaces_FullMethodName            = "/dpdkironcore.v1.DPDKironcore/ListInterfaces"
+	DPDKironcore_GetInterface_FullMethodName              = "/dpdkironcore.v1.DPDKironcore/GetInterface"
+	DPDKironcore_CreateInterface_FullMethodName           = "/dpdkironcore.v1.DPDKironcore/CreateInterface"
+	DPDKironcore_DeleteInterface_FullMethodName           = "/dpdkironcore.v1.DPDKironcore/DeleteInterface"
+	DPDKironcore_ListPrefixes_FullMethodName              = "/dpdkironcore.v1.DPDKironcore/ListPrefixes"
+	DPDKironcore_CreatePrefix_FullMethodName              = "/dpdkironcore.v1.DPDKironcore/CreatePrefix"
+	DPDKironcore_DeletePrefix_FullMethodName              = "/dpdkironcore.v1.DPDKironcore/DeletePrefix"
+	DPDKironcore_ListLoadBalancerPrefixes_FullMethodName  = "/dpdkironcore.v1.DPDKironcore/ListLoadBalancerPrefixes"
+	DPDKironcore_CreateLoadBalancerPrefix_FullMethodName  = "/dpdkironcore.v1.DPDKironcore/CreateLoadBalancerPrefix"
+	DPDKironcore_DeleteLoadBalancerPrefix_FullMethodName  = "/dpdkironcore.v1.DPDKironcore/DeleteLoadBalancerPrefix"
+	DPDKironcore_CreateVip_FullMethodName                 = "/dpdkironcore.v1.DPDKironcore/CreateVip"
+	DPDKironcore_GetVip_FullMethodName                    = "/dpdkironcore.v1.DPDKironcore/GetVip"
+	DPDKironcore_DeleteVip_FullMethodName                 = "/dpdkironcore.v1.DPDKironcore/DeleteVip"
+	DPDKironcore_CreateLoadBalancer_FullMethodName        = "/dpdkironcore.v1.DPDKironcore/CreateLoadBalancer"
+	DPDKironcore_GetLoadBalancer_FullMethodName           = "/dpdkironcore.v1.DPDKironcore/GetLoadBalancer"
+	DPDKironcore_DeleteLoadBalancer_FullMethodName        = "/dpdkironcore.v1.DPDKironcore/DeleteLoadBalancer"
+	DPDKironcore_ListLoadBalancers_FullMethodName         = "/dpdkironcore.v1.DPDKironcore/ListLoadBalancers"
+	DPDKironcore_CreateLoadBalancerTarget_FullMethodName  = "/dpdkironcore.v1.DPDKironcore/CreateLoadBalancerTarget"
+	DPDKironcore_ListLoadBalancerTargets_FullMethodName   = "/dpdkironcore.v1.DPDKironcore/ListLoadBalancerTargets"
+	DPDKironcore_DeleteLoadBalancerTarget_FullMethodName  = "/dpdkironcore.v1.DPDKironcore/DeleteLoadBalancerTarget"
+	DPDKironcore_CreateNat_FullMethodName                 = "/dpdkironcore.v1.DPDKironcore/CreateNat"
+	DPDKironcore_GetNat_FullMethodName                    = "/dpdkironcore.v1.DPDKironcore/GetNat"
+	DPDKironcore_DeleteNat_FullMethodName                 = "/dpdkironcore.v1.DPDKironcore/DeleteNat"
+	DPDKironcore_ListLocalNats_FullMethodName             = "/dpdkironcore.v1.DPDKironcore/ListLocalNats"
+	DPDKironcore_CreateNeighborNat_FullMethodName         = "/dpdkironcore.v1.DPDKironcore/CreateNeighborNat"
+	DPDKironcore_DeleteNeighborNat_FullMethodName         = "/dpdkironcore.v1.DPDKironcore/DeleteNeighborNat"
+	DPDKironcore_ListNeighborNats_FullMethodName          = "/dpdkironcore.v1.DPDKironcore/ListNeighborNats"
+	DPDKironcore_ListRoutes_FullMethodName                = "/dpdkironcore.v1.DPDKironcore/ListRoutes"
+	DPDKironcore_CreateRoute_FullMethodName               = "/dpdkironcore.v1.DPDKironcore/CreateRoute"
+	DPDKironcore_DeleteRoute_FullMethodName               = "/dpdkironcore.v1.DPDKironcore/DeleteRoute"
+	DPDKironcore_CheckVniInUse_FullMethodName             = "/dpdkironcore.v1.DPDKironcore/CheckVniInUse"
+	DPDKironcore_ResetVni_FullMethodName                  = "/dpdkironcore.v1.DPDKironcore/ResetVni"
+	DPDKironcore_ListFirewallRules_FullMethodName         = "/dpdkironcore.v1.DPDKironcore/ListFirewallRules"
+	DPDKironcore_CreateFirewallRule_FullMethodName        = "/dpdkironcore.v1.DPDKironcore/CreateFirewallRule"
+	DPDKironcore_GetFirewallRule_FullMethodName           = "/dpdkironcore.v1.DPDKironcore/GetFirewallRule"
+	DPDKironcore_DeleteFirewallRule_FullMethodName        = "/dpdkironcore.v1.DPDKironcore/DeleteFirewallRule"
+	DPDKironcore_GetFirewallParams_FullMethodName         = "/dpdkironcore.v1.DPDKironcore/GetFirewallParams"
+	DPDKironcore_SetFirewallParams_FullMethodName         = "/dpdkironcore.v1.DPDKironcore/SetFirewallParams"
+	DPDKironcore_CreateSecurityAssociation_FullMethodName = "/dpdkironcore.v1.DPDKironcore/CreateSecurityAssociation"
+	DPDKironcore_DeleteSecurityAssociation_FullMethodName = "/dpdkironcore.v1.DPDKironcore/DeleteSecurityAssociation"
+	DPDKironcore_GetSecurityAssociation_FullMethodName    = "/dpdkironcore.v1.DPDKironcore/GetSecurityAssociation"
+	DPDKironcore_CaptureStart_FullMethodName              = "/dpdkironcore.v1.DPDKironcore/CaptureStart"
+	DPDKironcore_CaptureStop_FullMethodName               = "/dpdkironcore.v1.DPDKironcore/CaptureStop"
+	DPDKironcore_CaptureStatus_FullMethodName             = "/dpdkironcore.v1.DPDKironcore/CaptureStatus"
 )
 
 // DPDKironcoreClient is the client API for DPDKironcore service.
@@ -145,6 +148,12 @@ type DPDKironcoreClient interface {
 	// SetFirewallParams replaces all settings at once, it does not patch individual ones.
 	GetFirewallParams(ctx context.Context, in *GetFirewallParamsRequest, opts ...grpc.CallOption) (*GetFirewallParamsResponse, error)
 	SetFirewallParams(ctx context.Context, in *SetFirewallParamsRequest, opts ...grpc.CallOption) (*SetFirewallParamsResponse, error)
+	// // IPSEC
+	// Security Associations for the encrypted underlay tunnel, one per direction.
+	// Only available when dpservice was started with --enable-ipsec.
+	CreateSecurityAssociation(ctx context.Context, in *CreateSecurityAssociationRequest, opts ...grpc.CallOption) (*CreateSecurityAssociationResponse, error)
+	DeleteSecurityAssociation(ctx context.Context, in *DeleteSecurityAssociationRequest, opts ...grpc.CallOption) (*DeleteSecurityAssociationResponse, error)
+	GetSecurityAssociation(ctx context.Context, in *GetSecurityAssociationRequest, opts ...grpc.CallOption) (*GetSecurityAssociationResponse, error)
 	// // PACKET CAPTURE
 	CaptureStart(ctx context.Context, in *CaptureStartRequest, opts ...grpc.CallOption) (*CaptureStartResponse, error)
 	CaptureStop(ctx context.Context, in *CaptureStopRequest, opts ...grpc.CallOption) (*CaptureStopResponse, error)
@@ -528,6 +537,33 @@ func (c *dPDKironcoreClient) SetFirewallParams(ctx context.Context, in *SetFirew
 	return out, nil
 }
 
+func (c *dPDKironcoreClient) CreateSecurityAssociation(ctx context.Context, in *CreateSecurityAssociationRequest, opts ...grpc.CallOption) (*CreateSecurityAssociationResponse, error) {
+	out := new(CreateSecurityAssociationResponse)
+	err := c.cc.Invoke(ctx, DPDKironcore_CreateSecurityAssociation_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *dPDKironcoreClient) DeleteSecurityAssociation(ctx context.Context, in *DeleteSecurityAssociationRequest, opts ...grpc.CallOption) (*DeleteSecurityAssociationResponse, error) {
+	out := new(DeleteSecurityAssociationResponse)
+	err := c.cc.Invoke(ctx, DPDKironcore_DeleteSecurityAssociation_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *dPDKironcoreClient) GetSecurityAssociation(ctx context.Context, in *GetSecurityAssociationRequest, opts ...grpc.CallOption) (*GetSecurityAssociationResponse, error) {
+	out := new(GetSecurityAssociationResponse)
+	err := c.cc.Invoke(ctx, DPDKironcore_GetSecurityAssociation_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *dPDKironcoreClient) CaptureStart(ctx context.Context, in *CaptureStartRequest, opts ...grpc.CallOption) (*CaptureStartResponse, error) {
 	out := new(CaptureStartResponse)
 	err := c.cc.Invoke(ctx, DPDKironcore_CaptureStart_FullMethodName, in, out, opts...)
@@ -632,6 +668,12 @@ type DPDKironcoreServer interface {
 	// SetFirewallParams replaces all settings at once, it does not patch individual ones.
 	GetFirewallParams(context.Context, *GetFirewallParamsRequest) (*GetFirewallParamsResponse, error)
 	SetFirewallParams(context.Context, *SetFirewallParamsRequest) (*SetFirewallParamsResponse, error)
+	// // IPSEC
+	// Security Associations for the encrypted underlay tunnel, one per direction.
+	// Only available when dpservice was started with --enable-ipsec.
+	CreateSecurityAssociation(context.Context, *CreateSecurityAssociationRequest) (*CreateSecurityAssociationResponse, error)
+	DeleteSecurityAssociation(context.Context, *DeleteSecurityAssociationRequest) (*DeleteSecurityAssociationResponse, error)
+	GetSecurityAssociation(context.Context, *GetSecurityAssociationRequest) (*GetSecurityAssociationResponse, error)
 	// // PACKET CAPTURE
 	CaptureStart(context.Context, *CaptureStartRequest) (*CaptureStartResponse, error)
 	CaptureStop(context.Context, *CaptureStopRequest) (*CaptureStopResponse, error)
@@ -765,6 +807,15 @@ func (UnimplementedDPDKironcoreServer) GetFirewallParams(context.Context, *GetFi
 }
 func (UnimplementedDPDKironcoreServer) SetFirewallParams(context.Context, *SetFirewallParamsRequest) (*SetFirewallParamsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SetFirewallParams not implemented")
+}
+func (UnimplementedDPDKironcoreServer) CreateSecurityAssociation(context.Context, *CreateSecurityAssociationRequest) (*CreateSecurityAssociationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CreateSecurityAssociation not implemented")
+}
+func (UnimplementedDPDKironcoreServer) DeleteSecurityAssociation(context.Context, *DeleteSecurityAssociationRequest) (*DeleteSecurityAssociationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteSecurityAssociation not implemented")
+}
+func (UnimplementedDPDKironcoreServer) GetSecurityAssociation(context.Context, *GetSecurityAssociationRequest) (*GetSecurityAssociationResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetSecurityAssociation not implemented")
 }
 func (UnimplementedDPDKironcoreServer) CaptureStart(context.Context, *CaptureStartRequest) (*CaptureStartResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CaptureStart not implemented")
@@ -1526,6 +1577,60 @@ func _DPDKironcore_SetFirewallParams_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _DPDKironcore_CreateSecurityAssociation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateSecurityAssociationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DPDKironcoreServer).CreateSecurityAssociation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: DPDKironcore_CreateSecurityAssociation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DPDKironcoreServer).CreateSecurityAssociation(ctx, req.(*CreateSecurityAssociationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _DPDKironcore_DeleteSecurityAssociation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteSecurityAssociationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DPDKironcoreServer).DeleteSecurityAssociation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: DPDKironcore_DeleteSecurityAssociation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DPDKironcoreServer).DeleteSecurityAssociation(ctx, req.(*DeleteSecurityAssociationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _DPDKironcore_GetSecurityAssociation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetSecurityAssociationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DPDKironcoreServer).GetSecurityAssociation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: DPDKironcore_GetSecurityAssociation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DPDKironcoreServer).GetSecurityAssociation(ctx, req.(*GetSecurityAssociationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _DPDKironcore_CaptureStart_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CaptureStartRequest)
 	if err := dec(in); err != nil {
@@ -1750,6 +1855,18 @@ var DPDKironcore_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetFirewallParams",
 			Handler:    _DPDKironcore_SetFirewallParams_Handler,
+		},
+		{
+			MethodName: "CreateSecurityAssociation",
+			Handler:    _DPDKironcore_CreateSecurityAssociation_Handler,
+		},
+		{
+			MethodName: "DeleteSecurityAssociation",
+			Handler:    _DPDKironcore_DeleteSecurityAssociation_Handler,
+		},
+		{
+			MethodName: "GetSecurityAssociation",
+			Handler:    _DPDKironcore_GetSecurityAssociation_Handler,
 		},
 		{
 			MethodName: "CaptureStart",
