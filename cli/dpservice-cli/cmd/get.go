@@ -27,6 +27,7 @@ func Get(factory DPDKClientFactory) *cobra.Command {
 		GetNat(factory, rendererOptions),
 		GetFirewallRule(factory, rendererOptions),
 		GetFirewallParams(factory, rendererOptions),
+		GetSecurityAssociation(factory, rendererOptions),
 		GetVni(factory, rendererOptions),
 		GetVersion(factory, rendererOptions),
 		GetInit(factory, rendererOptions),
