@@ -32,6 +32,7 @@ func Command() *cobra.Command {
 		List(dpdkClientOptions),
 		Delete(dpdkClientOptions),
 		Set(dpdkClientOptions),
+		Update(dpdkClientOptions),
 		Reset(dpdkClientOptions),
 		Init(dpdkClientOptions, rendererOptions),
 		Capture(dpdkClientOptions),
