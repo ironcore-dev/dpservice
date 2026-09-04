@@ -67,6 +67,7 @@ enum dpgrpc_request_type {
 	DP_REQ_TYPE_CaptureStatus,
 	DP_REQ_TYPE_CreateSecurityAssociation,
 	DP_REQ_TYPE_DeleteSecurityAssociation,
+	DP_REQ_TYPE_UpdateSecurityAssociation,
 	DP_REQ_TYPE_GetSecurityAssociation,
 };
 
@@ -202,25 +203,33 @@ struct dpgrpc_capture_stop {
 	uint16_t		port_cnt;
 };
 
+// What names one Security Association. Not all of it is what the database is keyed on - which
+// part that is depends on the direction - but all of it is matched, see struct dp_ipsec_sa_spec.
+struct dpgrpc_ipsec_sa_id {
+	uint32_t			spi;
+	uint32_t			vni;
+	enum dp_ipsec_dir	dir;
+	union dp_ipv6		src;
+	union dp_ipv6		dst;
+};
+
 // A Security Association as it crosses the gRPC boundary, without any of the internals
 // dp_ipsec.c attaches to it
 struct dpgrpc_ipsec_sa {
-	uint32_t			spi;
-	enum dp_ipsec_dir	dir;
+	struct dpgrpc_ipsec_sa_id	id;
 	enum dp_ipsec_algo	algo;
-	union dp_ipv6		src;
-	union dp_ipv6		dst;
 	uint8_t				key[DP_IPSEC_MAX_KEY_LEN];
 	uint8_t				salt[DP_IPSEC_MAX_SALT_LEN];
 	uint32_t			replay_window;
 	bool				esn;
 };
 
-// What the database is keyed on, which is enough to name one association
-struct dpgrpc_ipsec_sa_id {
-	uint32_t		spi;
-	union dp_ipv6	src;
-	union dp_ipv6	dst;
+// A replacement for a live Security Association: 'sa.id' names the one being replaced, current
+// wire SPI and all, and the rest of 'sa' is what it becomes - with 'new_spi' as the SPI its ESP
+// headers will carry, which is the one field that cannot travel in the id.
+struct dpgrpc_ipsec_sa_update {
+	struct dpgrpc_ipsec_sa	sa;
+	uint32_t				new_spi;
 };
 
 struct dpgrpc_request {
@@ -266,6 +275,7 @@ struct dpgrpc_request {
 		struct dpgrpc_capture	capture_start;
 		struct dpgrpc_ipsec_sa	add_sa;
 		struct dpgrpc_ipsec_sa_id	del_sa;
+		struct dpgrpc_ipsec_sa_update	update_sa;
 		struct dpgrpc_ipsec_sa_id	get_sa;
 	};
 };

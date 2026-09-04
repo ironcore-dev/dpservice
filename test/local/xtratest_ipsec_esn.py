@@ -12,15 +12,18 @@ from ipsec_peer import IpsecPeer, assert_esp_framing
 # *in*, by injecting frames the harness built. That leaves the encrypting half untested for both:
 # every association dpservice encrypts with in the rest of the suite is a 128-bit one without ESN.
 #
-# It cannot simply be a second egress association, either. dpservice derives the egress SPI from
+# It cannot simply be a second egress association, either. An egress association is found under
 # the VNI a packet came in on, so for one VNI and one peer there is exactly one outbound
-# association and no way to ask for a different one - which is the rekeying limitation named in
-# docs/concepts/ipsec.md.
+# association and no way to ask for a different one. Freeing the wire SPI from the VNI did not
+# change that, and neither does the replace path: an association can be replaced, it cannot be
+# duplicated.
 #
 # So this replaces it. Each test below deletes the pair dp_service.py installed, creates it again
 # with the parameters under test, runs a full round trip through it, and puts the original pair
-# back. That the association can be replaced at all is worth having tested on its own: it is the
-# closest thing to a rekey the current design allows.
+# back. Deliberately not through UpdateSecurityAssociation, which could do the egress half in one
+# request: what these tests are about is what the cipher does, and routing their setup through a
+# second feature would let a regression in that feature report itself as an ESN failure.
+# Rekeying itself is xtratest_ipsec_rekey.py's subject.
 #
 # The round trip is the one test_vf_to_vf_encap.py runs, cut down to what is needed here: VM1
 # sends to the neighbouring instance's overlay prefix, the harness catches the encrypted frame on
@@ -49,8 +52,8 @@ class SwappedPeer:
 
 	def __init__(self, key_egress, salt_egress, key_ingress, salt_ingress, esn):
 		# "egress" is dpservice's direction, so this is the one that *reads* what it sent
-		self.egress = IpsecPeer._sa(ipsec_spi, key_egress, salt_egress, esn=esn)
-		self.ingress = IpsecPeer._sa(ipsec_spi, key_ingress, salt_ingress, esn=esn)
+		self.egress = IpsecPeer._sa(ipsec_spi_egress, key_egress, salt_egress, esn=esn)
+		self.ingress = IpsecPeer._sa(ipsec_spi_ingress, key_ingress, salt_ingress, esn=esn)
 
 	def decrypt(self, pkt):
 		return self.egress.decrypt(pkt[IPv6].copy())
@@ -65,22 +68,22 @@ class SwappedPeer:
 # key material and would fail its ICV against anything else.
 def swap_associations(grpc_client, key_egress, salt_egress, key_ingress, salt_ingress,
 					  algorithm=None, esn=None):
-	grpc_client.delsa(ipsec_spi, local_ul_ipv6, neigh_vni1_ul_ipv6)
-	grpc_client.delsa(ipsec_spi, neigh_vni1_ul_ipv6, local_ul_ipv6)
+	grpc_client.delsa(vni1, ipsec_spi_egress, "egress", local_ul_ipv6, neigh_vni1_ul_ipv6)
+	grpc_client.delsa(vni1, ipsec_spi_ingress, "ingress", neigh_vni1_ul_ipv6, local_ul_ipv6)
 
-	grpc_client.addsa(ipsec_spi, "egress", local_ul_ipv6, neigh_vni1_ul_ipv6,
+	grpc_client.addsa(vni1, ipsec_spi_egress, "egress", local_ul_ipv6, neigh_vni1_ul_ipv6,
 					  key_egress, salt_egress, algorithm=algorithm, esn=esn)
-	grpc_client.addsa(ipsec_spi, "ingress", neigh_vni1_ul_ipv6, local_ul_ipv6,
+	grpc_client.addsa(vni1, ipsec_spi_ingress, "ingress", neigh_vni1_ul_ipv6, local_ul_ipv6,
 					  key_ingress, salt_ingress, algorithm=algorithm,
 					  replay_window=ipsec_replay_window, esn=esn)
 
 def restore_associations(grpc_client):
-	grpc_client.delsa(ipsec_spi, local_ul_ipv6, neigh_vni1_ul_ipv6)
-	grpc_client.delsa(ipsec_spi, neigh_vni1_ul_ipv6, local_ul_ipv6)
+	grpc_client.delsa(vni1, ipsec_spi_egress, "egress", local_ul_ipv6, neigh_vni1_ul_ipv6)
+	grpc_client.delsa(vni1, ipsec_spi_ingress, "ingress", neigh_vni1_ul_ipv6, local_ul_ipv6)
 
-	grpc_client.addsa(ipsec_spi, "egress", local_ul_ipv6, neigh_vni1_ul_ipv6,
+	grpc_client.addsa(vni1, ipsec_spi_egress, "egress", local_ul_ipv6, neigh_vni1_ul_ipv6,
 					  ipsec_key_egress, ipsec_salt_egress)
-	grpc_client.addsa(ipsec_spi, "ingress", neigh_vni1_ul_ipv6, local_ul_ipv6,
+	grpc_client.addsa(vni1, ipsec_spi_ingress, "ingress", neigh_vni1_ul_ipv6, local_ul_ipv6,
 					  ipsec_key_ingress, ipsec_salt_ingress,
 					  replay_window=ipsec_replay_window)
 
@@ -134,7 +137,7 @@ def test_ipsec_esn_both_directions(prepare_ipv4, grpc_client):
 					  ipsec_key_esn_ingress, ipsec_salt_esn_ingress,
 					  esn=True)
 	try:
-		sa = grpc_client.getsa(ipsec_spi, local_ul_ipv6, neigh_vni1_ul_ipv6)
+		sa = grpc_client.getsa(vni1, ipsec_spi_egress, "egress", local_ul_ipv6, neigh_vni1_ul_ipv6)
 		assert sa['esn'] is True, \
 			"Egress association was not re-created with extended sequence numbers"
 
@@ -152,7 +155,7 @@ def test_ipsec_aes256_both_directions(prepare_ipv4, grpc_client):
 					  ipsec_key_aes256_ingress, ipsec_salt_aes256_ingress,
 					  algorithm="aes-256-gcm")
 	try:
-		sa = grpc_client.getsa(ipsec_spi, local_ul_ipv6, neigh_vni1_ul_ipv6)
+		sa = grpc_client.getsa(vni1, ipsec_spi_egress, "egress", local_ul_ipv6, neigh_vni1_ul_ipv6)
 		assert sa['algorithm'] == "aes_256_gcm", \
 			"Egress association was not re-created with the 256-bit cipher"
 
