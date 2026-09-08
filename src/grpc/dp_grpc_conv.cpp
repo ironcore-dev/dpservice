@@ -249,6 +249,7 @@ void DpToGrpcInterface(const struct dpgrpc_iface *dp_iface, Interface *grpc_ifac
 	firewall_params = new FirewallParams();
 	firewall_params->set_firewall_state(DpToGrpcFwallState(dp_iface->fwall_state));
 	grpc_iface->set_allocated_firewall_params(firewall_params);
+	grpc_iface->set_encrypt(dp_iface->encrypt);
 }
 
 void DpToGrpcLoadBalancer(const struct dpgrpc_lb *dp_lb, Loadbalancer *grpc_lb)
