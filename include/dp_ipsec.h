@@ -21,7 +21,7 @@ extern "C" {
 #endif
 
 // Security Associations are provisioned over gRPC and looked up per packet, see
-// docs/concepts/ipsec.md for the deliberate limits of this proof-of-concept.
+// docs/concepts/ipsec.md for the deliberate limitations of this initial implementation.
 #define DP_IPSEC_MAX_KEY_LEN	32	// AES-256, the longest key any supported algorithm takes
 #define DP_IPSEC_MAX_SALT_LEN	4	// implicit part of the GCM nonce, never on the wire
 #define DP_IPSEC_IV_LEN		8	// explicit part of the GCM nonce, carried in the packet
@@ -39,7 +39,7 @@ extern "C" {
 // on insert and on lookup alike, see dp_ipsec_build_key().
 #define DP_IPSEC_ADDR_PREFIX_LEN	64
 
-// Enough for a proof-of-concept's peers times VNIs, and small enough that the session pool
+// Enough for the initial implementation's peers times VNIs, and small enough that the session pool
 // costs nothing to pre-allocate
 #define DP_IPSEC_MAX_SA		64
 
@@ -98,7 +98,8 @@ struct dp_ipsec_sa {
 	// Extended sequence numbers (RFC 4304): the association counts to 2^64 instead of 2^32, with
 	// only the lower half on the wire and the upper half authenticated along with it. Both ends
 	// have to agree, because it changes what the ICV covers - it is not negotiated here, it is
-	// whatever the control plane put in both associations. See docs/adr/0003.
+	// whatever the control plane put in both associations. See "Extended sequence numbers are
+	// opt-in" in docs/concepts/ipsec.md.
 	bool				esn;
 	void				*session;
 	// librte_ipsec's view of this very association: it owns the ESP framing, the sequence
@@ -147,8 +148,9 @@ int dp_ipsec_delete_sa(const struct dp_ipsec_sa_spec *spec);
 int dp_ipsec_get_sa(const struct dp_ipsec_sa_spec *spec, struct dp_ipsec_sa *out);
 // Replace a live association with one built to new parameters, in place: 'spec' names it as it
 // stands, 'request' is what it becomes. Egress only - an outbound association is the only one
-// found under a name that does not change, see docs/adr/0006. All or nothing: if anything the
-// replacement needs cannot be built, the association that is there keeps serving traffic.
+// found under a name that does not change, see "Egress associations are rekeyed by replacement"
+// in docs/concepts/ipsec.md. All or nothing: if anything the replacement needs cannot be built,
+// the association that is there keeps serving traffic.
 int dp_ipsec_update_sa(const struct dp_ipsec_sa_spec *spec, const struct dp_ipsec_sa *request);
 
 // Build a SAD key from a lookup SPI and the two underlay addresses, masking them to the supported
