@@ -67,6 +67,7 @@ const (
 	DPDKironcore_DeleteSecurityAssociation_FullMethodName  = "/dpdkironcore.v1.DPDKironcore/DeleteSecurityAssociation"
 	DPDKironcore_UpdateSecurityAssociation_FullMethodName  = "/dpdkironcore.v1.DPDKironcore/UpdateSecurityAssociation"
 	DPDKironcore_GetSecurityAssociation_FullMethodName     = "/dpdkironcore.v1.DPDKironcore/GetSecurityAssociation"
+	DPDKironcore_ListSecurityAssociations_FullMethodName   = "/dpdkironcore.v1.DPDKironcore/ListSecurityAssociations"
 	DPDKironcore_EnableInterfaceEncryption_FullMethodName  = "/dpdkironcore.v1.DPDKironcore/EnableInterfaceEncryption"
 	DPDKironcore_DisableInterfaceEncryption_FullMethodName = "/dpdkironcore.v1.DPDKironcore/DisableInterfaceEncryption"
 	DPDKironcore_GetInterfaceEncryption_FullMethodName     = "/dpdkironcore.v1.DPDKironcore/GetInterfaceEncryption"
@@ -159,6 +160,7 @@ type DPDKironcoreClient interface {
 	DeleteSecurityAssociation(ctx context.Context, in *DeleteSecurityAssociationRequest, opts ...grpc.CallOption) (*DeleteSecurityAssociationResponse, error)
 	UpdateSecurityAssociation(ctx context.Context, in *UpdateSecurityAssociationRequest, opts ...grpc.CallOption) (*UpdateSecurityAssociationResponse, error)
 	GetSecurityAssociation(ctx context.Context, in *GetSecurityAssociationRequest, opts ...grpc.CallOption) (*GetSecurityAssociationResponse, error)
+	ListSecurityAssociations(ctx context.Context, in *ListSecurityAssociationsRequest, opts ...grpc.CallOption) (*ListSecurityAssociationsResponse, error)
 	// Per-interface encryption policy. Only available when dpservice was started with
 	// --enable-ipsec; the flag can also be set when the interface is created.
 	EnableInterfaceEncryption(ctx context.Context, in *EnableInterfaceEncryptionRequest, opts ...grpc.CallOption) (*EnableInterfaceEncryptionResponse, error)
@@ -583,6 +585,15 @@ func (c *dPDKironcoreClient) GetSecurityAssociation(ctx context.Context, in *Get
 	return out, nil
 }
 
+func (c *dPDKironcoreClient) ListSecurityAssociations(ctx context.Context, in *ListSecurityAssociationsRequest, opts ...grpc.CallOption) (*ListSecurityAssociationsResponse, error) {
+	out := new(ListSecurityAssociationsResponse)
+	err := c.cc.Invoke(ctx, DPDKironcore_ListSecurityAssociations_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *dPDKironcoreClient) EnableInterfaceEncryption(ctx context.Context, in *EnableInterfaceEncryptionRequest, opts ...grpc.CallOption) (*EnableInterfaceEncryptionResponse, error) {
 	out := new(EnableInterfaceEncryptionResponse)
 	err := c.cc.Invoke(ctx, DPDKironcore_EnableInterfaceEncryption_FullMethodName, in, out, opts...)
@@ -721,6 +732,7 @@ type DPDKironcoreServer interface {
 	DeleteSecurityAssociation(context.Context, *DeleteSecurityAssociationRequest) (*DeleteSecurityAssociationResponse, error)
 	UpdateSecurityAssociation(context.Context, *UpdateSecurityAssociationRequest) (*UpdateSecurityAssociationResponse, error)
 	GetSecurityAssociation(context.Context, *GetSecurityAssociationRequest) (*GetSecurityAssociationResponse, error)
+	ListSecurityAssociations(context.Context, *ListSecurityAssociationsRequest) (*ListSecurityAssociationsResponse, error)
 	// Per-interface encryption policy. Only available when dpservice was started with
 	// --enable-ipsec; the flag can also be set when the interface is created.
 	EnableInterfaceEncryption(context.Context, *EnableInterfaceEncryptionRequest) (*EnableInterfaceEncryptionResponse, error)
@@ -871,6 +883,9 @@ func (UnimplementedDPDKironcoreServer) UpdateSecurityAssociation(context.Context
 }
 func (UnimplementedDPDKironcoreServer) GetSecurityAssociation(context.Context, *GetSecurityAssociationRequest) (*GetSecurityAssociationResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetSecurityAssociation not implemented")
+}
+func (UnimplementedDPDKironcoreServer) ListSecurityAssociations(context.Context, *ListSecurityAssociationsRequest) (*ListSecurityAssociationsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListSecurityAssociations not implemented")
 }
 func (UnimplementedDPDKironcoreServer) EnableInterfaceEncryption(context.Context, *EnableInterfaceEncryptionRequest) (*EnableInterfaceEncryptionResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method EnableInterfaceEncryption not implemented")
@@ -1713,6 +1728,24 @@ func _DPDKironcore_GetSecurityAssociation_Handler(srv interface{}, ctx context.C
 	return interceptor(ctx, in, info, handler)
 }
 
+func _DPDKironcore_ListSecurityAssociations_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSecurityAssociationsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DPDKironcoreServer).ListSecurityAssociations(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: DPDKironcore_ListSecurityAssociations_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DPDKironcoreServer).ListSecurityAssociations(ctx, req.(*ListSecurityAssociationsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _DPDKironcore_EnableInterfaceEncryption_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(EnableInterfaceEncryptionRequest)
 	if err := dec(in); err != nil {
@@ -2007,6 +2040,10 @@ var DPDKironcore_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetSecurityAssociation",
 			Handler:    _DPDKironcore_GetSecurityAssociation_Handler,
+		},
+		{
+			MethodName: "ListSecurityAssociations",
+			Handler:    _DPDKironcore_ListSecurityAssociations_Handler,
 		},
 		{
 			MethodName: "EnableInterfaceEncryption",

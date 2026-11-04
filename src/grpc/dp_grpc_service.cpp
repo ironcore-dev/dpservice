@@ -135,6 +135,7 @@ void GRPCService::HandleRpcs()
 	new DeleteSecurityAssociationCall();
 	new UpdateSecurityAssociationCall();
 	new GetSecurityAssociationCall();
+	new ListSecurityAssociationsCall();
 	new EnableInterfaceEncryptionCall();
 	new DisableInterfaceEncryptionCall();
 	new GetInterfaceEncryptionCall();

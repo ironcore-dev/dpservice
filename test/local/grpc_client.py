@@ -266,6 +266,13 @@ class GrpcClient:
 			return None
 		return {**response['metadata'], **response['spec']}
 
+	def listsas(self):
+		# the identity lives in the metadata, and a list carries nothing else
+		response = self._call("list securityassociations")
+		if not response:
+			return None
+		return [item['metadata'] for item in response['items']]
+
 	def delsa(self, vni, spi, direction, src_underlay, dst_underlay):
 		self._call(f"delete securityassociation --vni={vni} --spi={spi} --direction={direction}"
 				   f" --src-underlay={src_underlay} --dst-underlay={dst_underlay}")
