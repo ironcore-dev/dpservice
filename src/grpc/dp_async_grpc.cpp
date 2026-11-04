@@ -1199,6 +1199,20 @@ static const char* FillSecurityAssociationId(const SecurityAssociationId& id,
 	return NULL;
 }
 
+static void ParseSecurityAssociationId(const struct dpgrpc_ipsec_sa_id* id, SecurityAssociationId* out)
+{
+	char strbuf[INET6_ADDRSTRLEN];
+
+	out->set_spi(id->spi);
+	out->set_vni(id->vni);
+	out->set_direction(GrpcConv::IpsecDirToGrpc(id->dir));
+	// what comes back is what is actually matched, i.e. already masked to the supported prefix
+	DP_IPV6_TO_STR(&id->src, strbuf);
+	out->set_src_underlay(strbuf);
+	DP_IPV6_TO_STR(&id->dst, strbuf);
+	out->set_dst_underlay(strbuf);
+}
+
 // What a create and a replace both carry beyond the id: the cipher, its key material and the two
 // per-association options. A replacement is built from scratch exactly as a new association is,
 // so nothing here is optional in the sense of being carried over from what is being replaced.
@@ -1295,22 +1309,26 @@ const char* GetSecurityAssociationCall::FillRequest(struct dpgrpc_request* reque
 void GetSecurityAssociationCall::ParseReply(struct dpgrpc_reply* reply)
 {
 	struct dpgrpc_ipsec_sa *sa = &reply->ipsec_sa;
-	SecurityAssociationId *id = reply_.mutable_id();
-	char strbuf[INET6_ADDRSTRLEN];
 
-	id->set_spi(sa->id.spi);
-	id->set_vni(sa->id.vni);
-	id->set_direction(GrpcConv::IpsecDirToGrpc(sa->id.dir));
-	// what comes back is what is actually matched, i.e. already masked to the supported prefix
-	DP_IPV6_TO_STR(&sa->id.src, strbuf);
-	id->set_src_underlay(strbuf);
-	DP_IPV6_TO_STR(&sa->id.dst, strbuf);
-	id->set_dst_underlay(strbuf);
+	ParseSecurityAssociationId(&sa->id, reply_.mutable_id());
 	reply_.set_algorithm(GrpcConv::IpsecAlgoToGrpc(sa->algo));
 	reply_.set_key(GrpcConv::BytesToHex(sa->key, (size_t)dp_ipsec_get_key_len(sa->algo)));
 	reply_.set_salt(GrpcConv::BytesToHex(sa->salt, (size_t)dp_ipsec_get_salt_len(sa->algo)));
 	reply_.set_replay_window(sa->replay_window);
 	reply_.set_esn(sa->esn);
+}
+
+const char* ListSecurityAssociationsCall::FillRequest(__rte_unused struct dpgrpc_request* request)
+{
+	DPGRPC_LOG_INFO("Listing Security Associations");
+	return NULL;
+}
+void ListSecurityAssociationsCall::ParseReply(struct dpgrpc_reply* reply)
+{
+	struct dpgrpc_ipsec_sa_id *id;
+
+	FOREACH_MESSAGE(id, reply)
+		ParseSecurityAssociationId(id, reply_.add_ids());
 }
 
 const char* CaptureStartCall::FillRequest(struct dpgrpc_request* request)

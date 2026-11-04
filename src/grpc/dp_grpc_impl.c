@@ -1101,6 +1101,11 @@ static int dp_process_get_security_association(struct dp_grpc_responder *respond
 	return DP_GRPC_OK;
 }
 
+static int dp_process_list_security_associations(struct dp_grpc_responder *responder)
+{
+	return dp_ipsec_list_sas(responder);
+}
+
 
 // Encryption is refused unless the crypto subsystem is up. --enable-ipsec is a capability
 // gate: it says an interface *may* encrypt, never that one does.
@@ -1305,6 +1310,9 @@ void dp_process_request(struct rte_mbuf *m)
 		break;
 	case DP_REQ_TYPE_GetSecurityAssociation:
 		ret = dp_process_get_security_association(&responder);
+		break;
+	case DP_REQ_TYPE_ListSecurityAssociations:
+		ret = dp_process_list_security_associations(&responder);
 		break;
 	case DP_REQ_TYPE_EnableInterfaceEncryption:
 		ret = dp_process_enable_interface_encryption(&responder);

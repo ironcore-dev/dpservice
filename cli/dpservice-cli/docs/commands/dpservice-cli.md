@@ -26,7 +26,7 @@ dpservice-cli [command] [flags]
 * [dpservice-cli encryption](dpservice-cli_encryption.md)	 - Gets one of [enable disable get]
 * [dpservice-cli get](dpservice-cli_get.md)	 - Gets one of [interface virtualip loadbalancer nat firewallrule firewallparams securityassociation vni version init lbprefix lbtarget prefix route]
 * [dpservice-cli init](dpservice-cli_init.md)	 - Initial set up of the DPDK app
-* [dpservice-cli list](dpservice-cli_list.md)	 - Lists one of [firewallrules interfaces prefixes lbprefixes routes lbtargets nats loadbalancers]
+* [dpservice-cli list](dpservice-cli_list.md)	 - Lists one of [firewallrules interfaces prefixes lbprefixes routes lbtargets nats loadbalancers securityassociations]
 * [dpservice-cli reset](dpservice-cli_reset.md)	 - Resets one of [vni]
 * [dpservice-cli set](dpservice-cli_set.md)	 - Sets one of [firewallparams]
 * [dpservice-cli update](dpservice-cli_update.md)	 - Updates one of [securityassociation]

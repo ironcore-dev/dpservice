@@ -49,6 +49,7 @@ type Client interface {
 	DeleteSecurityAssociation(ctx context.Context, id *api.SecurityAssociationMeta, ignoredErrors ...[]uint32) (*api.SecurityAssociation, error)
 	UpdateSecurityAssociation(ctx context.Context, id *api.SecurityAssociationMeta, sa *api.SecurityAssociationUpdate, ignoredErrors ...[]uint32) (*api.SecurityAssociation, error)
 	GetSecurityAssociation(ctx context.Context, id *api.SecurityAssociationMeta, ignoredErrors ...[]uint32) (*api.SecurityAssociation, error)
+	ListSecurityAssociations(ctx context.Context, ignoredErrors ...[]uint32) (*api.SecurityAssociationList, error)
 	GetNat(ctx context.Context, interfaceID string, ignoredErrors ...[]uint32) (*api.Nat, error)
 	CreateNat(ctx context.Context, nat *api.Nat, ignoredErrors ...[]uint32) (*api.Nat, error)
 	DeleteNat(ctx context.Context, interfaceID string, ignoredErrors ...[]uint32) (*api.Nat, error)
@@ -773,6 +774,25 @@ func protoSecurityAssociationId(id *api.SecurityAssociationMeta) (*dpdkproto.Sec
 	}, nil
 }
 
+// What comes back is what is actually matched, i.e. masked to the supported prefix length.
+func protoToSecurityAssociationMeta(id *dpdkproto.SecurityAssociationId) (*api.SecurityAssociationMeta, error) {
+	src, err := netip.ParseAddr(string(id.GetSrcUnderlay()))
+	if err != nil {
+		return nil, fmt.Errorf("error parsing src_underlay: %w", err)
+	}
+	dst, err := netip.ParseAddr(string(id.GetDstUnderlay()))
+	if err != nil {
+		return nil, fmt.Errorf("error parsing dst_underlay: %w", err)
+	}
+	return &api.SecurityAssociationMeta{
+		Vni:         id.GetVni(),
+		Spi:         id.GetSpi(),
+		Direction:   strings.ToLower(id.GetDirection().String()),
+		SrcUnderlay: &src,
+		DstUnderlay: &dst,
+	}, nil
+}
+
 func (c *client) CreateSecurityAssociation(ctx context.Context, sa *api.SecurityAssociation, ignoredErrors ...[]uint32) (*api.SecurityAssociation, error) {
 	if sa == nil {
 		return &api.SecurityAssociation{}, fmt.Errorf("error: input security association cannot be nil")
@@ -892,22 +912,11 @@ func (c *client) GetSecurityAssociation(ctx context.Context, id *api.SecurityAss
 		return retSa, errors.GetError(res.Status, ignoredErrors)
 	}
 
-	// what comes back is what is actually matched, i.e. masked to the supported prefix length
-	src, err := netip.ParseAddr(string(res.GetId().GetSrcUnderlay()))
+	meta, err := protoToSecurityAssociationMeta(res.GetId())
 	if err != nil {
-		return retSa, fmt.Errorf("error parsing src_underlay: %w", err)
+		return retSa, err
 	}
-	dst, err := netip.ParseAddr(string(res.GetId().GetDstUnderlay()))
-	if err != nil {
-		return retSa, fmt.Errorf("error parsing dst_underlay: %w", err)
-	}
-	retSa.SecurityAssociationMeta = api.SecurityAssociationMeta{
-		Vni:         res.GetId().GetVni(),
-		Spi:         res.GetId().GetSpi(),
-		Direction:   strings.ToLower(res.GetId().GetDirection().String()),
-		SrcUnderlay: &src,
-		DstUnderlay: &dst,
-	}
+	retSa.SecurityAssociationMeta = *meta
 	retSa.Spec = api.SecurityAssociationSpec{
 		Algorithm:    strings.ToLower(res.GetAlgorithm().String()),
 		Key:          string(res.GetKey()),
@@ -916,6 +925,36 @@ func (c *client) GetSecurityAssociation(ctx context.Context, id *api.SecurityAss
 		Esn:          res.GetEsn(),
 	}
 	return retSa, nil
+}
+
+func (c *client) ListSecurityAssociations(ctx context.Context, ignoredErrors ...[]uint32) (*api.SecurityAssociationList, error) {
+	res, err := c.DPDKironcoreClient.ListSecurityAssociations(ctx, &dpdkproto.ListSecurityAssociationsRequest{})
+	if err != nil {
+		return &api.SecurityAssociationList{}, err
+	}
+	if res.GetStatus().GetCode() != 0 {
+		return &api.SecurityAssociationList{
+			TypeMeta: api.TypeMeta{Kind: api.SecurityAssociationListKind},
+			Status:   api.ProtoStatusToStatus(res.Status)}, errors.GetError(res.Status, ignoredErrors)
+	}
+
+	sas := make([]api.SecurityAssociation, len(res.GetIds()))
+	for i, id := range res.GetIds() {
+		meta, err := protoToSecurityAssociationMeta(id)
+		if err != nil {
+			return &api.SecurityAssociationList{}, err
+		}
+		sas[i] = api.SecurityAssociation{
+			TypeMeta:                api.TypeMeta{Kind: api.SecurityAssociationKind},
+			SecurityAssociationMeta: *meta,
+			Status:                  api.ProtoStatusToStatus(res.Status),
+		}
+	}
+	return &api.SecurityAssociationList{
+		TypeMeta: api.TypeMeta{Kind: api.SecurityAssociationListKind},
+		Status:   api.ProtoStatusToStatus(res.Status),
+		Items:    sas,
+	}, nil
 }
 
 func (c *client) GetNat(ctx context.Context, interfaceID string, ignoredErrors ...[]uint32) (*api.Nat, error) {

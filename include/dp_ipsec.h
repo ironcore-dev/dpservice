@@ -146,6 +146,10 @@ int dp_ipsec_get_salt_len(enum dp_ipsec_algo algo);
 int dp_ipsec_create_sa(const struct dp_ipsec_sa *request);
 int dp_ipsec_delete_sa(const struct dp_ipsec_sa_spec *spec);
 int dp_ipsec_get_sa(const struct dp_ipsec_sa_spec *spec, struct dp_ipsec_sa *out);
+
+// Reply with the identity of every association, without any of its key material.
+struct dp_grpc_responder;
+int dp_ipsec_list_sas(struct dp_grpc_responder *responder);
 // Replace a live association with one built to new parameters, in place: 'spec' names it as it
 // stands, 'request' is what it becomes. Egress only - an outbound association is the only one
 // found under a name that does not change, see "Egress associations are rekeyed by replacement"

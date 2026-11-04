@@ -235,9 +235,10 @@ every one of them fails with `IPSEC_DISABLED` rather than being absent from the 
 | `GetSecurityAssociation` | Read one back, including its key and salt |
 | `UpdateSecurityAssociation` | Replace an egress association in place, with no gap in what it protects |
 | `DeleteSecurityAssociation` | Remove one |
+| `ListSecurityAssociations` | Report the identity of each one, never its key material |
 
-There is no `ListSecurityAssociations`. A caller that wants to enumerate what it installed has to
-remember it, which is acceptable only because the control plane is the sole writer.
+`ListSecurityAssociations` reports what is installed, by identity only and without any key material,
+so a control plane that restarted can find out what it left behind without having to store it.
 
 The other three carry the per-interface policy:
 
@@ -447,8 +448,6 @@ has to be passed to both ends of a tunnel or neither.
   control plane's obligation, because dpservice cannot see whether the far end is ready and the
   switch is instantaneous. An `Update` issued before the peer has installed its new ingress
   association loses exactly as much traffic as the gap it replaces.
-  `ListSecurityAssociations` does not exist; see
-  [the gRPC interface](#the-grpc-interface) for what does.
 - **Anti-replay is off by default.** `replay_window` is configurable per association, but an
   association created without it accepts replayed frames. A control plane that wants the
   protection must ask for it on every ingress association it creates. See

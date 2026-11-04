@@ -10,6 +10,7 @@
 #include "dp_conf.h"
 #include "dp_error.h"
 #include "dp_log.h"
+#include "grpc/dp_grpc_responder.h"
 
 // Software crypto device driving the initial implementation. This is the only usable software
 // PMD in the supported environments: the ipsec_mb family is x86-only and crypto_null is
@@ -669,6 +670,36 @@ int dp_ipsec_get_sa(const struct dp_ipsec_sa_spec *spec, struct dp_ipsec_sa *out
 		return DP_GRPC_ERR_SA_NOT_FOUND;
 
 	rte_memcpy(out, sa, sizeof(*out));
+	return DP_GRPC_OK;
+}
+
+int dp_ipsec_list_sas(struct dp_grpc_responder *responder)
+{
+	struct dpgrpc_ipsec_sa_id *reply;
+	const struct dp_ipsec_sa *sa;
+
+	if (!dp_ipsec_sad)
+		return DP_GRPC_ERR_IPSEC_DISABLED;
+
+	dp_grpc_set_multireply(responder, sizeof(*reply));
+
+	for (size_t i = 0; i < RTE_DIM(dp_ipsec_sas); ++i) {
+		sa = dp_ipsec_sas[i];
+		if (!sa)
+			continue;
+
+		reply = dp_grpc_add_reply(responder);
+		if (!reply)
+			return DP_GRPC_ERR_OUT_OF_MEMORY;
+
+		reply->spi = sa->spi;
+		reply->vni = sa->vni;
+		reply->dir = sa->dir;
+		// the stored addresses are the masked ones, i.e. what is actually being matched
+		dp_copy_ipv6(&reply->src, &sa->src);
+		dp_copy_ipv6(&reply->dst, &sa->dst);
+	}
+
 	return DP_GRPC_OK;
 }
 

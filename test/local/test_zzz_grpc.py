@@ -691,6 +691,7 @@ def test_grpc_ipsec_errors(prepare_ipv4, grpc_client):
 										"247b0ea251c93d6fb84017e59a2cd386", "1bf460a7")
 	grpc_client.expect_error(466).getsa(vni1, 0xab12, "egress", local_ul_ipv6, neigh_vni1_ul_ipv6)
 	grpc_client.expect_error(466).delsa(vni1, 0xab12, "egress", local_ul_ipv6, neigh_vni1_ul_ipv6)
+	grpc_client.expect_error(466).listsas()
 
 	# --enable-ipsec is a capability gate: without it an interface cannot be made to encrypt,
 	# neither when it is created nor afterwards

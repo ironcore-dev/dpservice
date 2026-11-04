@@ -191,6 +191,8 @@ func (t defaultTableConverter) ConvertToTable(v any) (*TableData, error) {
 		return t.neighborNatTable([]api.NeighborNat{*obj})
 	case *api.SecurityAssociation:
 		return t.securityAssociationTable([]api.SecurityAssociation{*obj})
+	case *api.SecurityAssociationList:
+		return t.securityAssociationIdTable(obj.Items)
 	case *api.NatList:
 		return t.natTable(obj.Items)
 	case *api.FirewallRule:
@@ -393,6 +395,21 @@ func (t defaultTableConverter) securityAssociationTable(sas []api.SecurityAssoci
 		if t.Wide {
 			columns[i] = append(columns[i], sa.Spec.Key, sa.Spec.Salt)
 		}
+	}
+
+	return &TableData{
+		Headers: headers,
+		Columns: columns,
+	}, nil
+}
+
+// A list reports what is installed by identity only, so there is nothing to show for the rest.
+func (t defaultTableConverter) securityAssociationIdTable(sas []api.SecurityAssociation) (*TableData, error) {
+	headers := []any{"VNI", "SPI", "Direction", "SrcUnderlay", "DstUnderlay"}
+
+	columns := make([][]any, len(sas))
+	for i, sa := range sas {
+		columns[i] = []any{sa.Vni, sa.Spi, sa.Direction, sa.SrcUnderlay, sa.DstUnderlay}
 	}
 
 	return &TableData{

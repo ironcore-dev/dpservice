@@ -47,6 +47,56 @@ def test_ipsec_sa_lifecycle(prepare_ipv4, grpc_client):
 
 	grpc_client.expect_error(462).getsa(sa_vni, sa_spi, "egress", sa_src, sa_dst)
 
+# A control plane rebuilds what it lost in a restart from this, so all of the identity has to be
+# there, and none of the key material may be. What dp_service.py installed is listed as well.
+def test_ipsec_sa_list(prepare_ipv4, grpc_client):
+	def listed():
+		return [sa for sa in grpc_client.listsas() if sa['vni'] == sa_vni]
+
+	assert listed() == [], \
+		"Security Associations listed before any was created"
+
+	grpc_client.addsa(sa_vni, sa_spi, "egress", sa_src, sa_dst, sa_key, sa_salt)
+	grpc_client.addsa(sa_vni, sa_spi + 1, "ingress", sa_dst, sa_src, sa_key_alt, sa_salt)
+
+	expected = [{'vni': sa_vni, 'spi': sa_spi, 'direction': "egress",
+				 'src_underlay': sa_src_prefix, 'dst_underlay': sa_dst_prefix},
+				{'vni': sa_vni, 'spi': sa_spi + 1, 'direction': "ingress",
+				 'src_underlay': sa_dst_prefix, 'dst_underlay': sa_src_prefix}]
+	sort_key = lambda sa: sa['spi']
+	assert sorted(listed(), key=sort_key) == expected, \
+		"Security Associations listed with the wrong identity"
+
+	raw_output = grpc_client._call("list securityassociations")
+	assert 'spec' not in raw_output['items'][0], \
+		"Security Association listed with more than its identity"
+	assert sa_key not in str(raw_output) and sa_key_alt not in str(raw_output), \
+		"Security Association listed with its key"
+
+	grpc_client.updatesa(sa_vni, sa_spi, "egress", sa_src, sa_dst, sa_spi + 2, sa_key_alt, sa_salt)
+	assert sorted(sa['spi'] for sa in listed()) == [sa_spi + 1, sa_spi + 2], \
+		"Replaced Security Association not listed under its new SPI"
+
+	grpc_client.delsa(sa_vni, sa_spi + 2, "egress", sa_src, sa_dst)
+	grpc_client.delsa(sa_vni, sa_spi + 1, "ingress", sa_dst, sa_src)
+	assert listed() == [], \
+		"Deleted Security Associations still listed"
+
+# A full database does not necessarily fit in one reply message, and every entry has to make it
+def test_ipsec_sa_list_full(prepare_ipv4, grpc_client):
+	spis = [sa_spi + 1 + i for i in range(64 - len(grpc_client.listsas()))]
+	for spi in spis:
+		grpc_client.addsa(sa_vni, spi, "ingress", sa_dst, sa_src, sa_key, sa_salt)
+
+	listed = grpc_client.listsas()
+	assert len(listed) == 64, \
+		"Full database of Security Associations not listed completely"
+	assert sorted(sa['spi'] for sa in listed if sa['vni'] == sa_vni) == spis, \
+		"Full database of Security Associations listed with the wrong identities"
+
+	for spi in spis:
+		grpc_client.delsa(sa_vni, spi, "ingress", sa_dst, sa_src)
+
 # The address pair is a part of the identity, so the very same VNI, SPI and key is a different
 # association in the other direction
 def test_ipsec_sa_mirrored_directions(prepare_ipv4, grpc_client):

@@ -760,6 +760,18 @@ message GetSecurityAssociationResponse {
 	bool esn = 7;
 }
 
+message ListSecurityAssociationsRequest {
+}
+
+// What is installed, by identity only. It is what a control plane needs to find out what it left
+// behind after a restart, and that takes no key material; GetSecurityAssociation still reports
+// that, one association at a time, to a caller that already knows the identity.
+message ListSecurityAssociationsResponse {
+	Status status = 1;
+	// The underlay addresses come back as matched, i.e. masked to the supported prefix length
+	repeated SecurityAssociationId ids = 2;
+}
+
 // Encryption is a property of an interface, not of the whole instance. It is symmetric: an
 // encrypting interface neither sends nor accepts underlay traffic in the clear, so both ends
 // of a tunnel have to agree or nothing passes between them.
@@ -902,6 +914,7 @@ service DPDKironcore {
 	rpc DeleteSecurityAssociation(DeleteSecurityAssociationRequest) returns (DeleteSecurityAssociationResponse) {}
 	rpc UpdateSecurityAssociation(UpdateSecurityAssociationRequest) returns (UpdateSecurityAssociationResponse) {}
 	rpc GetSecurityAssociation(GetSecurityAssociationRequest) returns (GetSecurityAssociationResponse) {}
+	rpc ListSecurityAssociations(ListSecurityAssociationsRequest) returns (ListSecurityAssociationsResponse) {}
 
 	// Per-interface encryption policy. Only available when dpservice was started with
 	// --enable-ipsec; the flag can also be set when the interface is created.

@@ -193,6 +193,7 @@ CREATE_CALLCLASS(CreateSecurityAssociation, SingleReplyCall);
 CREATE_CALLCLASS(DeleteSecurityAssociation, SingleReplyCall);
 CREATE_CALLCLASS(UpdateSecurityAssociation, SingleReplyCall);
 CREATE_CALLCLASS(GetSecurityAssociation, SingleReplyCall);
+CREATE_CALLCLASS(ListSecurityAssociations, MultiReplyCall);
 
 CREATE_CALLCLASS(EnableInterfaceEncryption, SingleReplyCall);
 CREATE_CALLCLASS(DisableInterfaceEncryption, SingleReplyCall);
