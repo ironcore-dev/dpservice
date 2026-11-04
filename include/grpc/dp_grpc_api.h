@@ -69,6 +69,7 @@ enum dpgrpc_request_type {
 	DP_REQ_TYPE_DeleteSecurityAssociation,
 	DP_REQ_TYPE_UpdateSecurityAssociation,
 	DP_REQ_TYPE_GetSecurityAssociation,
+	DP_REQ_TYPE_ListSecurityAssociations,
 	DP_REQ_TYPE_EnableInterfaceEncryption,
 	DP_REQ_TYPE_DisableInterfaceEncryption,
 	DP_REQ_TYPE_GetInterfaceEncryption,

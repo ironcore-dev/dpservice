@@ -689,8 +689,9 @@ type CaptureGetStatusSpec struct {
 type SecurityAssociation struct {
 	TypeMeta                `json:",inline"`
 	SecurityAssociationMeta `json:"metadata"`
-	Spec                    SecurityAssociationSpec `json:"spec"`
-	Status                  Status                  `json:"status"`
+	// Left out of a list, which reports what is installed by identity only.
+	Spec   SecurityAssociationSpec `json:"spec,omitzero"`
+	Status Status                  `json:"status"`
 }
 
 // SecurityAssociationMeta names one association. dpservice matches all of it, and files the
@@ -724,6 +725,25 @@ type SecurityAssociationSpec struct {
 	ReplayWindow uint32 `json:"replay_window"`
 	// Extended sequence numbers (RFC 4304). Both ends of a tunnel have to agree on this.
 	Esn bool `json:"esn"`
+}
+
+// SecurityAssociationList is what is installed, by identity only: the items carry no spec.
+type SecurityAssociationList struct {
+	TypeMeta `json:",inline"`
+	Status   Status                `json:"status"`
+	Items    []SecurityAssociation `json:"items"`
+}
+
+func (l *SecurityAssociationList) GetItems() []Object {
+	res := make([]Object, len(l.Items))
+	for i := range l.Items {
+		res[i] = &l.Items[i]
+	}
+	return res
+}
+
+func (m *SecurityAssociationList) GetStatus() Status {
+	return m.Status
 }
 
 // SecurityAssociationUpdate is what an association becomes when it is replaced: a new wire SPI
@@ -762,30 +782,31 @@ func (m *InterfaceEncryption) GetStatus() Status {
 }
 
 var (
-	InterfaceKind              = reflect.TypeOf(Interface{}).Name()
-	InterfaceEncryptionKind    = reflect.TypeOf(InterfaceEncryption{}).Name()
-	InterfaceListKind          = reflect.TypeOf(InterfaceList{}).Name()
-	LoadBalancerKind           = reflect.TypeOf(LoadBalancer{}).Name()
-	LoadBalancerListKind       = reflect.TypeOf(LoadBalancerList{}).Name()
-	LoadBalancerTargetKind     = reflect.TypeOf(LoadBalancerTarget{}).Name()
-	LoadBalancerTargetListKind = reflect.TypeOf(LoadBalancerTargetList{}).Name()
-	LoadBalancerPrefixKind     = reflect.TypeOf(LoadBalancerPrefix{}).Name()
-	PrefixKind                 = reflect.TypeOf(Prefix{}).Name()
-	PrefixListKind             = reflect.TypeOf(PrefixList{}).Name()
-	VirtualIPKind              = reflect.TypeOf(VirtualIP{}).Name()
-	RouteKind                  = reflect.TypeOf(Route{}).Name()
-	RouteListKind              = reflect.TypeOf(RouteList{}).Name()
-	NatKind                    = reflect.TypeOf(Nat{}).Name()
-	NatListKind                = reflect.TypeOf(NatList{}).Name()
-	NeighborNatKind            = reflect.TypeOf(NeighborNat{}).Name()
-	FirewallRuleKind           = reflect.TypeOf(FirewallRule{}).Name()
-	FirewallRuleListKind       = reflect.TypeOf(FirewallRuleList{}).Name()
-	FirewallParamsKind         = reflect.TypeOf(FirewallParams{}).Name()
-	InitializedKind            = reflect.TypeOf(Initialized{}).Name()
-	VniKind                    = reflect.TypeOf(Vni{}).Name()
-	VersionKind                = reflect.TypeOf(Version{}).Name()
-	CaptureStartKind           = reflect.TypeOf(CaptureStart{}).Name()
-	CaptureStopKind            = reflect.TypeOf(CaptureStop{}).Name()
-	CaptureStatusKind          = reflect.TypeOf(CaptureStatus{}).Name()
-	SecurityAssociationKind    = reflect.TypeOf(SecurityAssociation{}).Name()
+	InterfaceKind               = reflect.TypeOf(Interface{}).Name()
+	InterfaceEncryptionKind     = reflect.TypeOf(InterfaceEncryption{}).Name()
+	InterfaceListKind           = reflect.TypeOf(InterfaceList{}).Name()
+	LoadBalancerKind            = reflect.TypeOf(LoadBalancer{}).Name()
+	LoadBalancerListKind        = reflect.TypeOf(LoadBalancerList{}).Name()
+	LoadBalancerTargetKind      = reflect.TypeOf(LoadBalancerTarget{}).Name()
+	LoadBalancerTargetListKind  = reflect.TypeOf(LoadBalancerTargetList{}).Name()
+	LoadBalancerPrefixKind      = reflect.TypeOf(LoadBalancerPrefix{}).Name()
+	PrefixKind                  = reflect.TypeOf(Prefix{}).Name()
+	PrefixListKind              = reflect.TypeOf(PrefixList{}).Name()
+	VirtualIPKind               = reflect.TypeOf(VirtualIP{}).Name()
+	RouteKind                   = reflect.TypeOf(Route{}).Name()
+	RouteListKind               = reflect.TypeOf(RouteList{}).Name()
+	NatKind                     = reflect.TypeOf(Nat{}).Name()
+	NatListKind                 = reflect.TypeOf(NatList{}).Name()
+	NeighborNatKind             = reflect.TypeOf(NeighborNat{}).Name()
+	FirewallRuleKind            = reflect.TypeOf(FirewallRule{}).Name()
+	FirewallRuleListKind        = reflect.TypeOf(FirewallRuleList{}).Name()
+	FirewallParamsKind          = reflect.TypeOf(FirewallParams{}).Name()
+	InitializedKind             = reflect.TypeOf(Initialized{}).Name()
+	VniKind                     = reflect.TypeOf(Vni{}).Name()
+	VersionKind                 = reflect.TypeOf(Version{}).Name()
+	CaptureStartKind            = reflect.TypeOf(CaptureStart{}).Name()
+	CaptureStopKind             = reflect.TypeOf(CaptureStop{}).Name()
+	CaptureStatusKind           = reflect.TypeOf(CaptureStatus{}).Name()
+	SecurityAssociationKind     = reflect.TypeOf(SecurityAssociation{}).Name()
+	SecurityAssociationListKind = reflect.TypeOf(SecurityAssociationList{}).Name()
 )
