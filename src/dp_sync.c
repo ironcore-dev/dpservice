@@ -136,6 +136,23 @@ int dp_sync_send_mac(uint16_t port_id, const struct rte_ether_addr *mac)
 	return dp_sync_send_message(pkt);
 }
 
+int dp_sync_send_ipsec_seq(uint64_t timestamp_ns, const struct dp_sync_ipsec_seq_entry *entries, uint16_t count)
+{
+	struct rte_mbuf *pkt;
+	struct dp_sync_msg_ipsec_seq *pkt_data;
+
+	pkt = dp_sync_alloc_message(DP_SYNC_MSG_IPSEC_SEQ, (uint16_t)(sizeof(*pkt_data) + count * sizeof(*entries)));
+	if (!pkt)
+		return DP_ERROR;
+
+	pkt_data = rte_pktmbuf_mtod_offset(pkt, typeof(pkt_data), DP_SYNC_HEADERS_LEN);
+	pkt_data->timestamp_ns = timestamp_ns;
+	pkt_data->count = count;
+	rte_memcpy(pkt_data->entries, entries, count * sizeof(*entries));
+
+	return dp_sync_send_message(pkt);
+}
+
 int dp_sync_send_request_dump(void)
 {
 	struct rte_mbuf *pkt;

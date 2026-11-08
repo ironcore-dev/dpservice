@@ -97,6 +97,9 @@ struct dp_flow {
 	} tun_info;
 
 	uint16_t		nxt_hop;  // this can be brought down to only one byte (low DP_MAX_PORTS)
+	// the lower half of the ESP sequence number, ipsec_decap only; it fills the hole before
+	// conntrack, as in tun_info its padding would push the struct past DP_MBUF_PRIV_DATA_SIZE
+	uint32_t		esp_seq;
 
 	struct flow_value	*conntrack;
 #ifdef ENABLE_VIRTSVC

@@ -10,6 +10,7 @@
 #include "dp_log.h"
 #include "dp_mbuf_dyn.h"
 #include "dp_nat.h"
+#include "dp_ipsec.h"
 #include "dp_sync.h"
 #include "dp_timers.h"
 #include "dp_util.h"
@@ -162,6 +163,7 @@ static int graph_main_loop(__rte_unused void *arg)
 	if (!force_quit) {
 		if (dp_conf_is_sync_enabled()) {
 			sync_node_switch_mode();
+			dp_ipsec_seq_sync_activate();
 			DPS_LOG_INFO("Preparing NAT flows");
 			if (DP_FAILED(dp_create_sync_snat_flows()))
 				DPS_LOG_WARNING("Some NAT flows failed to be created");
