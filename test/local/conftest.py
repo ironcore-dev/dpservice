@@ -49,6 +49,9 @@ def pytest_addoption(parser):
 	parser.addoption(
 		"--ipsec", action="store_true", help="Encrypt underlay tunnel traffic using IPsec"
 	)
+	parser.addoption(
+		"--ipsec-capable", action="store_true", help="Start dpservice with IPsec enabled, but encrypt nothing"
+	)
 
 @pytest.fixture(scope="package")
 def build_path(request):
@@ -99,7 +102,8 @@ def _dp_service(request, build_path, port_redundancy, fast_flow_timeout, seconda
 						   hardware = request.config.getoption("--hw"),
 						   offloading = request.config.getoption("--offloading"),
 						   graphtrace = request.config.getoption("--graphtrace"),
-						   ipsec = request.config.getoption("--ipsec"))
+						   ipsec = request.config.getoption("--ipsec"),
+						   ipsec_capable = request.config.getoption("--ipsec-capable"))
 
 	if request.config.getoption("--attach"):
 		print("Attaching to an already running service")

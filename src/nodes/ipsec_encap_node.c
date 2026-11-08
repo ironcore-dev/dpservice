@@ -119,6 +119,13 @@ static uint16_t ipsec_encap_node_process(struct rte_graph *graph,
 		// per packet would bury the failures that do matter. Production wants a counter here.
 		if (!sas[i])
 			continue;
+		// This Active does not know how far the association has counted, see "Sequence sync" in
+		// docs/concepts/ipsec.md. The reason was logged once, on activation.
+		if (unlikely(sas[i]->blocked)) {
+			dp_ipsec_count_blocked_drop();
+			continue;
+		}
+		dp_ipsec_seq_sync_count_egress(sas[i]);
 		if (unlikely(DP_FAILED(ipsec_encap_prepare((struct rte_mbuf *)objs[i], &ops[nb_ops], sas[i])))) {
 			// nothing has been encrypted yet, so this is a packet that cannot fit its ESP
 			// overhead, or a sequence number space that has run out

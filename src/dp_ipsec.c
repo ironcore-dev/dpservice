@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "dp_ipsec.h"
+#include <time.h>
 #include <rte_cryptodev.h>
+#include <rte_cycles.h>
 #include <rte_dev.h>
 #include <rte_ipsec.h>
 #include <rte_ipsec_sad.h>
@@ -10,6 +12,7 @@
 #include "dp_conf.h"
 #include "dp_error.h"
 #include "dp_log.h"
+#include "dp_sync.h"
 #include "grpc/dp_grpc_responder.h"
 
 // Software crypto device driving the initial implementation. This is the only usable software
@@ -31,6 +34,19 @@
 // The software PMD completes inside the enqueue call, this is only here so that a device
 // that never completes an operation cannot hang the graph worker forever
 #define DP_IPSEC_DEQUEUE_RETRIES	32
+
+// Sequence sync, see "Sequence sync" in docs/concepts/ipsec.md
+#define DP_IPSEC_SEQ_SYNC_INTERVAL_S	1
+// What a new Active jumps by for a clean shutdown, where the old one releases the lock before its
+// worker has stopped
+#define DP_IPSEC_SEQ_JUMP_FLOOR			(1ULL << 20)
+// The most an association could have sent per second since the value was read. This is a physical
+// bound: above the 380 Mpps of minimum-size ESP frames that two 200 Gb/s uplinks can carry. A faster
+// NIC means changing this and the age limit with it.
+#define DP_IPSEC_SEQ_MAX_RATE			(1ULL << 29)
+// The jump has to stay below 2^32 or peers reconstruct the upper half of the number wrongly, which at
+// the rate above is 8 seconds. Anything older is not used.
+#define DP_IPSEC_SEQ_MAX_AGE_NS			(7ULL * NS_PER_S)
 
 // librte_ipsec keeps the salt as one opaque word and copies it into every nonce verbatim
 static_assert(sizeof(uint32_t) == DP_IPSEC_MAX_SALT_LEN,
@@ -81,6 +97,11 @@ static struct rte_ipsec_sad *dp_ipsec_sad;
 // Owning references to what the SAD points at, so that shutdown and the capacity check do not
 // need an iterator the SAD does not offer. Holes are NULL.
 static struct dp_ipsec_sa *dp_ipsec_sas[DP_IPSEC_MAX_SA];
+
+bool dp_ipsec_seq_sync_on;
+static bool dp_ipsec_seq_sync_requested;
+static uint64_t dp_ipsec_seq_sync_next_cycles;
+static uint64_t dp_ipsec_blocked_drops;
 
 struct rte_mempool *dp_ipsec_get_op_pool(void)
 {
@@ -172,9 +193,10 @@ static void dp_ipsec_fill_xform(struct rte_crypto_sym_xform *xform, const struct
 	xform->aead.aad_length = sa->esn ? DP_IPSEC_AAD_LEN_ESN : DP_IPSEC_AAD_LEN;
 }
 
-// Everything librte_ipsec needs to own the ESP framing for this association: the association
-// itself, and a session tying it to the crypto one the PMD executes.
-static int dp_ipsec_create_ipsec_sa(struct dp_ipsec_sa *sa, struct rte_crypto_sym_xform *xform)
+// What librte_ipsec is told about this association. 'first_seq' is the number the first egress frame
+// takes or where the ingress window starts, and zero is what it means by "from the beginning".
+static void dp_ipsec_fill_prm(struct rte_ipsec_sa_prm *out, const struct dp_ipsec_sa *sa,
+							  struct rte_crypto_sym_xform *xform, uint64_t first_seq)
 {
 	struct rte_ipsec_sa_prm prm = {
 		.ipsec_xform = {
@@ -196,6 +218,7 @@ static int dp_ipsec_create_ipsec_sa(struct dp_ipsec_sa *sa, struct rte_crypto_sy
 			// window starts at, and the additional authenticated data it fills per packet - the only
 			// thing it takes from us is the room for it, in the transform above.
 			.options = { .esn = sa->esn ? 1 : 0 },
+			.esn = { .value = first_seq },
 		},
 		.crypto_xform = xform,
 		// This names the protocol of the header being protected, not of what it carries: it is
@@ -204,24 +227,18 @@ static int dp_ipsec_create_ipsec_sa(struct dp_ipsec_sa *sa, struct rte_crypto_sy
 		// association still carries both IPv4 and IPv6 packets.
 		.trs.proto = IPPROTO_IPV6,
 	};
-	int size;
-	int ret;
 
 	rte_memcpy(&prm.ipsec_xform.salt, sa->salt, sizeof(prm.ipsec_xform.salt));
+	*out = prm;
+}
 
-	size = rte_ipsec_sa_size(&prm);
-	if (DP_FAILED(size)) {
-		DPS_LOG_ERR("Cannot size the IPsec Security Association", DP_LOG_RET(size));
-		return DP_ERROR;
-	}
+// Puts the state librte_ipsec keeps for an association in place, in memory already allocated, and
+// ties it to the crypto session the PMD executes.
+static int dp_ipsec_init_ipsec_sa(struct dp_ipsec_sa *sa, const struct rte_ipsec_sa_prm *prm, uint32_t size)
+{
+	int ret;
 
-	sa->ipsec_sa = rte_zmalloc("rte_ipsec_sa", (size_t)size, RTE_CACHE_LINE_SIZE);
-	if (!sa->ipsec_sa) {
-		DPS_LOG_ERR("Cannot allocate the IPsec Security Association", DP_LOG_VALUE(size));
-		return DP_ERROR;
-	}
-
-	ret = rte_ipsec_sa_init(sa->ipsec_sa, &prm, (uint32_t)size);
+	ret = rte_ipsec_sa_init(sa->ipsec_sa, prm, size);
 	if (DP_FAILED(ret)) {
 		DPS_LOG_ERR("Cannot initialize the IPsec Security Association", DP_LOG_RET(ret));
 		return DP_ERROR;
@@ -240,6 +257,45 @@ static int dp_ipsec_create_ipsec_sa(struct dp_ipsec_sa *sa, struct rte_crypto_sy
 	}
 
 	return DP_OK;
+}
+
+// Everything librte_ipsec needs to own the ESP framing for this association: the association
+// itself, and a session tying it to the crypto one the PMD executes.
+static int dp_ipsec_create_ipsec_sa(struct dp_ipsec_sa *sa, struct rte_crypto_sym_xform *xform)
+{
+	struct rte_ipsec_sa_prm prm;
+	int size;
+
+	dp_ipsec_fill_prm(&prm, sa, xform, 0);
+
+	size = rte_ipsec_sa_size(&prm);
+	if (DP_FAILED(size)) {
+		DPS_LOG_ERR("Cannot size the IPsec Security Association", DP_LOG_RET(size));
+		return DP_ERROR;
+	}
+
+	sa->ipsec_sa = rte_zmalloc("rte_ipsec_sa", (size_t)size, RTE_CACHE_LINE_SIZE);
+	if (!sa->ipsec_sa) {
+		DPS_LOG_ERR("Cannot allocate the IPsec Security Association", DP_LOG_VALUE(size));
+		return DP_ERROR;
+	}
+	sa->ipsec_sa_size = (uint32_t)size;
+
+	return dp_ipsec_init_ipsec_sa(sa, &prm, sa->ipsec_sa_size);
+}
+
+// Starts librte_ipsec's state for this association over at 'first_seq', keeping its crypto session
+// and its entry in the database. Nothing else can be using it: this runs on the one thread that does.
+static int dp_ipsec_restart_at(struct dp_ipsec_sa *sa, uint64_t first_seq)
+{
+	struct rte_crypto_sym_xform xform;
+	struct rte_ipsec_sa_prm prm;
+
+	dp_ipsec_fill_xform(&xform, sa);
+	dp_ipsec_fill_prm(&prm, sa, &xform, first_seq);
+	rte_ipsec_sa_fini(sa->ipsec_sa);
+
+	return dp_ipsec_init_ipsec_sa(sa, &prm, sa->ipsec_sa_size);
 }
 
 // Undo dp_ipsec_create_sa(), whether it got all the way through or not
@@ -321,6 +377,7 @@ int dp_ipsec_init(int socket_id)
 	}
 
 	dp_ipsec_active = true;
+	dp_ipsec_seq_sync_on = dp_conf_is_sync_enabled();
 	DPS_LOG_INFO("IPsec enabled", DP_LOG_NAME(DP_IPSEC_CRYPTODEV_NAME));
 	return DP_OK;
 }
@@ -460,6 +517,11 @@ static int dp_ipsec_build_sa(const struct dp_ipsec_sa *request, uint32_t lookup_
 	sa->salt_len = (uint16_t)dp_ipsec_algos[sa->algo].salt_len;
 	sa->ipsec_sa = NULL;
 	sa->session = NULL;
+	// librte_ipsec starts an egress association at 1, and an ingress one has authenticated nothing
+	sa->seq = sa->dir == DP_IPSEC_DIR_EGRESS ? 1 : 0;
+	sa->synced_seq = 0;
+	sa->synced_at_ns = 0;
+	sa->blocked = false;
 
 	dp_ipsec_fill_xform(&xform, sa);
 
@@ -552,6 +614,7 @@ int dp_ipsec_create_sa(const struct dp_ipsec_sa *request)
 	}
 
 	dp_ipsec_sas[slot] = sa;
+	dp_ipsec_seq_sync_request();
 	return DP_GRPC_OK;
 }
 
@@ -623,6 +686,7 @@ int dp_ipsec_update_sa(const struct dp_ipsec_sa_spec *spec, const struct dp_ipse
 	// Safe for the reason dp_ipsec_delete_sa() can free right away: the only thread that could
 	// be holding this pointer is the one running here
 	dp_ipsec_free_sa(old_sa);
+	dp_ipsec_seq_sync_request();
 
 	return DP_GRPC_OK;
 }
@@ -654,6 +718,7 @@ int dp_ipsec_delete_sa(const struct dp_ipsec_sa_spec *spec)
 	if (slot < RTE_DIM(dp_ipsec_sas))
 		dp_ipsec_sas[slot] = NULL;
 	dp_ipsec_free_sa(sa);
+	dp_ipsec_seq_sync_request();
 
 	return DP_GRPC_OK;
 }
@@ -701,6 +766,173 @@ int dp_ipsec_list_sas(struct dp_grpc_responder *responder)
 	}
 
 	return DP_GRPC_OK;
+}
+
+static uint64_t dp_ipsec_monotonic_ns(void)
+{
+	struct timespec now;
+
+	// cannot fail with a valid clock and a valid pointer
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (uint64_t)now.tv_sec * NS_PER_S + (uint64_t)now.tv_nsec;
+}
+
+static const union dp_ipv6 *dp_ipsec_get_peer(const struct dp_ipsec_sa *sa)
+{
+	return sa->dir == DP_IPSEC_DIR_EGRESS ? &sa->dst : &sa->src;
+}
+
+void dp_ipsec_seq_sync_request(void)
+{
+	dp_ipsec_seq_sync_requested = true;
+}
+
+void dp_ipsec_seq_sync_tick(void)
+{
+	struct dp_sync_ipsec_seq_entry entries[DP_SYNC_IPSEC_SEQ_MAX_ENTRIES];
+	uint16_t count = 0;
+	uint64_t cycles;
+	uint64_t timestamp_ns;
+
+	if (!dp_ipsec_seq_sync_on)
+		return;
+
+	cycles = rte_get_timer_cycles();
+	if (!dp_ipsec_seq_sync_requested && cycles < dp_ipsec_seq_sync_next_cycles)
+		return;
+
+	dp_ipsec_seq_sync_requested = false;
+	dp_ipsec_seq_sync_next_cycles = cycles + DP_IPSEC_SEQ_SYNC_INTERVAL_S * rte_get_timer_hz();
+
+	// before any counter is read, so that this can only make them look older than they are
+	timestamp_ns = dp_ipsec_monotonic_ns();
+
+	for (size_t i = 0; i < RTE_DIM(dp_ipsec_sas); ++i) {
+		const struct dp_ipsec_sa *sa = dp_ipsec_sas[i];
+		struct dp_sync_ipsec_seq_entry *entry = &entries[count];
+
+		if (!sa)
+			continue;
+
+		entry->seq = sa->seq;
+		entry->vni = sa->vni;
+		entry->spi = sa->spi;
+		entry->dir = (uint8_t)sa->dir;
+		rte_memcpy(entry->peer, dp_ipsec_get_peer(sa)->bytes, sizeof(entry->peer));
+
+		if (++count == RTE_DIM(entries)) {
+			dp_sync_send_ipsec_seq(timestamp_ns, entries, count);  // a lost frame only ages its entries
+			count = 0;
+		}
+	}
+
+	if (count)
+		dp_sync_send_ipsec_seq(timestamp_ns, entries, count);  // a lost frame only ages its entries
+}
+
+void dp_ipsec_seq_sync_receive(const struct dp_sync_msg_ipsec_seq *msg, size_t len)
+{
+	if (!dp_ipsec_seq_sync_on)
+		return;
+
+	if (len < sizeof(*msg) || len < sizeof(*msg) + msg->count * sizeof(msg->entries[0])) {
+		DPS_LOG_WARNING("Invalid sync IPsec message length", DP_LOG_VALUE(len));
+		return;
+	}
+
+	for (uint16_t i = 0; i < msg->count; ++i) {
+		const struct dp_sync_ipsec_seq_entry *entry = &msg->entries[i];
+
+		for (size_t j = 0; j < RTE_DIM(dp_ipsec_sas); ++j) {
+			struct dp_ipsec_sa *sa = dp_ipsec_sas[j];
+
+			if (sa && sa->vni == entry->vni && sa->spi == entry->spi && (uint8_t)sa->dir == entry->dir
+				&& !memcmp(dp_ipsec_get_peer(sa)->bytes, entry->peer, sizeof(entry->peer))) {
+				sa->synced_seq = entry->seq;
+				sa->synced_at_ns = msg->timestamp_ns;
+				break;
+			}
+		}
+	}
+}
+
+static void dp_ipsec_activate_egress(struct dp_ipsec_sa *sa, uint64_t now_ns)
+{
+	uint64_t age_ns = now_ns > sa->synced_at_ns ? now_ns - sa->synced_at_ns : 0;
+	uint64_t first_seq;
+
+	if (!sa->esn) {
+		// Its counter is 32 bits wide, and it may not wrap
+		DPS_LOG_ERR("Blocking egress Security Association, it cannot continue without extended sequence numbers",
+					DP_LOG_VNI(sa->vni), DP_LOG_VALUE(sa->spi));
+		sa->blocked = true;
+		return;
+	}
+
+	if (!sa->synced_at_ns || age_ns > DP_IPSEC_SEQ_MAX_AGE_NS) {
+		DPS_LOG_ERR("Blocking egress Security Association until a rekey, how far it has counted is unknown",
+					DP_LOG_VNI(sa->vni), DP_LOG_VALUE(sa->spi), DP_LOG_VALUE(age_ns));
+		sa->blocked = true;
+		return;
+	}
+
+	// age_ns is at most 7 seconds, so this does not overflow
+	first_seq = sa->synced_seq + DP_IPSEC_SEQ_JUMP_FLOOR + age_ns * DP_IPSEC_SEQ_MAX_RATE / NS_PER_S;
+
+	if (DP_FAILED(dp_ipsec_restart_at(sa, first_seq))) {
+		sa->blocked = true;
+		return;
+	}
+	sa->seq = first_seq;
+}
+
+// A stale position cannot repeat a nonce, as the sender picks those, so this does not look at its age
+static void dp_ipsec_activate_ingress(struct dp_ipsec_sa *sa)
+{
+	if (!sa->esn || !sa->synced_at_ns)
+		return;
+
+	if (DP_FAILED(dp_ipsec_restart_at(sa, sa->synced_seq))) {
+		DPS_LOG_ERR("Cannot move ingress Security Association to its last position",
+					DP_LOG_VNI(sa->vni), DP_LOG_VALUE(sa->spi));
+		return;
+	}
+	sa->seq = sa->synced_seq;
+}
+
+void dp_ipsec_seq_sync_activate(void)
+{
+	uint64_t now_ns;
+
+	if (!dp_ipsec_seq_sync_on)
+		return;
+
+	now_ns = dp_ipsec_monotonic_ns();
+
+	for (size_t i = 0; i < RTE_DIM(dp_ipsec_sas); ++i) {
+		struct dp_ipsec_sa *sa = dp_ipsec_sas[i];
+
+		if (!sa)
+			continue;
+
+		if (sa->dir == DP_IPSEC_DIR_EGRESS)
+			dp_ipsec_activate_egress(sa, now_ns);
+		else
+			dp_ipsec_activate_ingress(sa);
+	}
+
+	// a new Standby should hear of the new values as soon as it is back
+	dp_ipsec_seq_sync_request();
+}
+
+void dp_ipsec_count_blocked_drop(void)
+{
+	__atomic_add_fetch(&dp_ipsec_blocked_drops, 1, __ATOMIC_RELAXED);
+}
+
+uint64_t dp_ipsec_get_blocked_drops(void)
+{
+	return __atomic_load_n(&dp_ipsec_blocked_drops, __ATOMIC_RELAXED);
 }
 
 uint16_t dp_ipsec_process_burst(struct rte_crypto_op *ops[], uint16_t count)

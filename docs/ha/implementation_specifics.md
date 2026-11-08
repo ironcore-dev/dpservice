@@ -26,6 +26,9 @@ Both processes start in standby mode. The first one to acquire an exclusive file
 5. Repeat from step 1, the process roles are now swapped.
 
 
+Sequence sync is the one message that does not follow this pattern: with `--enable-ipsec`, the active process sends a batch of how far each Security Association has counted every second and straight after any change, whether or not anything was requested. On activation the process continues each association above what it last heard, before it processes any packet. See [sequence sync](../concepts/ipsec.md#sequence-sync).
+
+
 ## Concurrency
 Given the atomicity of exclusive file locking and the fact that the lock is **NEVER** released voluntarily, there is no way of an active process becoming a standby one. There should be no situation where there are two active processes and both processes should always know their roles. 
 
@@ -42,6 +45,9 @@ All the above taken into account, there should be no way apart from dropped pack
 It is theoretically possible (but except for the queue overflowing it should be highly improbable) that a synchronization packet does not arrive. This will result in a missed entry creation or deletion. However, packet flows are highly dynamic, so this loss should have no effect after an hour or less.
 
 Missing the "please send all changes" message is worse, but again, this will fix itself over time as the new packet flows will be sent over and the old ones simply time out anyway.
+
+
+Sequence sync is the exception, as a lost value does not heal with time: a new Active that went on from a value too old could repeat a nonce. So a batch only ages its own entries when it is lost, the jump grows with their age, and an egress association whose value is missing or older than 7 seconds drops its traffic until a rekey.
 
 
 ## TAP device configuration

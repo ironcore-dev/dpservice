@@ -66,6 +66,12 @@ def testDpService(build_path, print_header):
 									  'test_vf_to_vf_encap.py', 'xtratest_ipsec_esn.py',
 									  'xtratest_ipsec_rekey.py', 'xtratest_ipsec_xfrm.py',
 									  'xtratest_ipsec_policy.py']))
+		# Both together are what sequence sync needs, and it is what the first suite here is about. The
+		# second shows that the HA tests do not notice it when nothing encrypts.
+		suites.append(TestSuite("ipsec-ha", "Sequence sync between the two instances of an HA pair",
+			test_args + ['--ha', '--ipsec'], ['xtratest_ipsec_ha.py']))
+		suites.append(TestSuite("ha-ipsec-capable", "High-availability tests with IPsec enabled and unused",
+			test_args + ['--ha', '--ipsec-capable'], ['xtratest_ha.py']))
 	if '--flow-timeout' in dpservice_help:
 		suites.append(TestSuite("flow", "Flow timeout tests with extremely fast flow timeout",
 			test_args + ['--fast-flow-timeout'], ['xtratest_flow_timeout.py']))
