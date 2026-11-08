@@ -101,6 +101,16 @@ struct dp_ipsec_sa {
 	// whatever the control plane put in both associations. See "Extended sequence numbers are
 	// opt-in" in docs/concepts/ipsec.md.
 	bool				esn;
+	// Sequence sync, only kept up to date while dp_ipsec_seq_sync_on says so. librte_ipsec does not
+	// tell how far it has counted, so this counts along. On egress it is the number the next frame
+	// takes, on ingress the highest number authenticated.
+	uint64_t			seq;
+	// What a Standby last heard of 'seq' from the Active, and when the Active read it. Zero until then.
+	uint64_t			synced_seq;
+	uint64_t			synced_at_ns;
+	// A new Active had no usable value for this egress association, so sending under it could repeat
+	// a nonce. Its traffic is dropped until a rekey replaces it.
+	bool				blocked;
 	void				*session;
 	// librte_ipsec's view of this very association: it owns the ESP framing, the sequence
 	// number and the anti-replay window, and drives the session above to do the crypto.
@@ -108,6 +118,7 @@ struct dp_ipsec_sa {
 	// The sequence number lives in there and is not atomic, which is fine only because the graph
 	// is limited to a single worker (see dp_graph_init()); revisit if that ever changes.
 	struct rte_ipsec_sa			*ipsec_sa;
+	uint32_t					ipsec_sa_size;
 	struct rte_ipsec_session	ipsec_session;
 };
 
@@ -133,6 +144,56 @@ bool dp_ipsec_is_enabled(void);
 
 // Only valid after a successful dp_ipsec_init() in IPsec mode
 struct rte_mempool *dp_ipsec_get_op_pool(void);
+
+// Whether a Standby is told how far associations have counted, which needs both --enable-ipsec and
+// --sync-tap. Without both there is no counting, no timer and no message. See "Sequence sync" in
+// docs/concepts/ipsec.md.
+extern bool dp_ipsec_seq_sync_on;
+
+// All of these run on the worker thread. 'tick' sends a batch when one is due, on the Active.
+struct dp_sync_msg_ipsec_seq;
+void dp_ipsec_seq_sync_tick(void);
+void dp_ipsec_seq_sync_request(void);
+void dp_ipsec_seq_sync_receive(const struct dp_sync_msg_ipsec_seq *msg, size_t len);
+// Continue every association above what the old Active reported, before any packet is processed
+void dp_ipsec_seq_sync_activate(void);
+
+// A frame was dropped for dp_ipsec_sa.blocked
+void dp_ipsec_count_blocked_drop(void);
+uint64_t dp_ipsec_get_blocked_drops(void);
+
+// Counts every attempt, not every success: librte_ipsec can use up a number on a frame it then
+// refuses, and counting too many is what is safe, as a new Active only ever continues above this
+static inline void dp_ipsec_seq_sync_count_egress(struct dp_ipsec_sa *sa)
+{
+	if (dp_ipsec_seq_sync_on)
+		sa->seq++;
+}
+
+// Called for an authenticated frame only, so that a forged one cannot move this. Only the lower half
+// travels, so the upper half is worked out as RFC 4303 appendix A2.2 does, which is what the ICV just
+// proved librte_ipsec to have arrived at too.
+static inline void dp_ipsec_seq_sync_count_ingress(struct dp_ipsec_sa *sa, uint32_t seq)
+{
+	uint32_t window = sa->replay_window ? sa->replay_window : 1;
+	uint32_t top_low = (uint32_t)sa->seq;
+	uint64_t top_high = sa->seq >> 32;
+	uint64_t full;
+
+	if (!dp_ipsec_seq_sync_on)
+		return;
+
+	if (top_low >= window - 1) {
+		if (seq < top_low - window + 1)
+			top_high++;
+	} else if (seq >= top_low - window + 1 && top_high > 0) {
+		top_high--;
+	}
+
+	full = (top_high << 32) | seq;
+	if (full > sa->seq)
+		sa->seq = full;
+}
 
 // Key material length is a property of the algorithm, so that a second cipher only has to be
 // added to one table. Returns DP_ERROR for an unknown algorithm.

@@ -222,6 +222,60 @@ differently. Both associations of a tunnel have to be created with the same valu
 cannot check that - it only ever sees its own end. See
 [extended sequence numbers are opt-in](#extended-sequence-numbers-are-opt-in).
 
+### Sequence sync
+
+The two instances of an [HA pair](../ha/README.md) serve the same underlay, so both hold the same
+associations, with the same keys, and the Standby has to know how far the Active has counted:
+
+- A new Active counting from 1 again would repeat `salt || sequence number` under one key, which
+  breaks AES-GCM's confidentiality and authenticity. Traffic keeps flowing, so nothing would show it.
+- A new ingress window starts at 0, and only the lower half of a sequence number travels. Once a
+  sender has passed 2^32, the upper half would be reconstructed wrongly and every frame would fail
+  authentication until a rekey.
+
+So the Active reports both over the sync bridge, and only when dpservice runs with both
+`--enable-ipsec` and `--sync-tap`. Without both there is no counting, no timer and no message.
+
+**What is reported.** librte_ipsec does not tell how far an association has counted, so dpservice
+counts along. On egress this is the number the next frame takes, counted on every attempt, since
+librte_ipsec can use up a number on a frame it then refuses, and counting too many is the safe side.
+On ingress it is the highest number of any frame that has been authenticated, with its upper half.
+
+**When.** A batch goes out every second, and straight after any association changes. Each frame
+fits the MTU and stands alone, with a `CLOCK_MONOTONIC` timestamp taken before the counters are read,
+so losing one only ages its own entries. An entry names its association by VNI, SPI, direction and
+peer, as two peers can pick the same SPI.
+
+**What a new Active does.** Before processing a packet, it restarts librte_ipsec's state of each
+association through `esn.value`, keeping its crypto session and its entry in the database:
+
+| Association | Continues at |
+|---|---|
+| Egress | `last value + 2^20 + age x 2^29`, age being how old the value is |
+| Ingress | its last known position, however old, as a stale position cannot repeat a nonce: the sender picks those |
+| Ingress, nothing known | where it is, at 0 |
+
+**The rate is a physical bound, not a limit dpservice enforces.** The NICs dpservice supports run at no
+more than 200 Gb/s, and an association can send over both uplinks, which is about 380 Mpps of
+minimum-size ESP frames. 2^29 per second is above that. The floor of 2^20 covers a clean shutdown, where
+the old Active releases the lock before its worker has stopped. **A faster NIC means changing the rate
+and the age limit with it**, both in `src/dp_ipsec.c`.
+
+**With no usable value, an egress association is blocked.** If the value is missing or older than 7
+seconds, the new Active drops that association's traffic, logs an error once and counts the drops in
+the telemetry command `/dp_service/ipsec/blocked_drops`. The jump has to stay below 2^32, or peers
+reconstruct the upper half wrongly, which at that rate is 8 seconds. The block ends when a rekey
+installs a new association, through [`Update`](#replacing-one) or a delete and create. This needs the
+sync bridge to be down or stalled for that long and a failover in that time, or a failover right after a
+rekey, if the Standby installed the association after the Active's first batch for it.
+
+**An association without extended sequence numbers is always blocked on egress**, as its counter is 32
+bits wide and may not wrap, so there is no jump to make. Its ingress side stays where it is.
+
+dpservice cannot tell the control plane about a block, so nothing starts the rekey for it: only the log
+and the counter show it. What a control plane has to do about that is its own to decide. Safety rests on
+the NIC bound, and on both instances reading one machine's clock.
+
 
 ## The gRPC interface
 
@@ -695,6 +749,13 @@ the replace path cannot report itself as a cipher failure. `xtratest_ipsec_datap
 where an extra association *can* simply be added, and adds the negative both files rest on: a
 frame framed without extended sequence numbers, on an association that has them, is refused - the
 same key, the same SPI and a sequence number never seen, differing only in what the ICV covers.
+
+`xtratest_ipsec_ha.py`, the `ipsec-ha` suite, covers [sequence sync](#sequence-sync) with two instances.
+It checks the jump against the formula, what a lost batch does to it, a value too old or missing and the
+rekey that ends the block, and frames past 2^32 on a new Active, with the same frames failing without the
+sync. A wrong count cannot be seen from outside, as the age alone comes to hundreds of millions, so it
+also reads the batches off the sync bridge and holds their values to what was sent. The
+`ha-ipsec-capable` suite runs the HA tests with `--enable-ipsec` and nothing encrypting.
 
 In IPsec mode the loopback responder plays the peer for real. The two directions carry different
 keys, so it decrypts the captured frame with one association and builds the answer with the
