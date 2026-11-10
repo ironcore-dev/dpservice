@@ -40,7 +40,7 @@ static __rte_always_inline void ipsec_decap_build_key(union rte_ipsec_sad_key *k
 	}
 
 	// gone from the packet by the time the frame is known to be authentic
-	dp_get_flow_ptr(m)->tun_info.esp_seq = ntohl(esp_hdr->seq);
+	dp_get_flow_ptr(m)->esp_seq = ntohl(esp_hdr->seq);
 
 	dp_ipsec_build_key(key, ntohl(esp_hdr->spi),
 					   dp_get_src_ipv6(ipv6_hdr), dp_get_dst_ipv6(ipv6_hdr));
@@ -187,7 +187,7 @@ static uint16_t ipsec_decap_node_process(struct rte_graph *graph,
 			for (uint16_t j = 0; j < nb_ok; ++j) {
 				dp_ipsec_seq_sync_count_ingress(container_of((struct rte_ipsec_session *)grp->id.ptr,
 															 struct dp_ipsec_sa, ipsec_session),
-												dp_get_flow_ptr(grp->m[j])->tun_info.esp_seq);
+												dp_get_flow_ptr(grp->m[j])->esp_seq);
 				if (likely(DP_SUCCESS(ipsec_decap_restore_flow(node, grp->m[j]))))
 					dp_get_pkt_mark(grp->m[j])->flags.crypto_failed = false;
 			}
