@@ -272,6 +272,11 @@ rekey, if the Standby installed the association after the Active's first batch f
 **An association without extended sequence numbers is always blocked on egress**, as its counter is 32
 bits wide and may not wrap, so there is no jump to make. Its ingress side stays where it is.
 
+**An association librte_ipsec cannot restart is blocked in either direction.** Moving one to its new
+position wipes and rebuilds librte_ipsec's state for it, so if the rebuild failed, nothing usable would be
+left. Its traffic is dropped and counted as above, until a new association replaces it. The rebuild uses
+the parameters the association was created with, so this is not expected to happen.
+
 dpservice cannot tell the control plane about a block, so nothing starts the rekey for it: only the log
 and the counter show it. What a control plane has to do about that is its own to decide. Safety rests on
 the NIC bound, and on both instances reading one machine's clock.
