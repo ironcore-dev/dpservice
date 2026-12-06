@@ -170,7 +170,7 @@ def test_ipsec_rekey_both_directions(prepare_ipv4, grpc_client, ipsec_peer):
 		grpc_client.updatesa(vni1, ipsec_spi_egress, "egress", local_ul_ipv6, neigh_vni1_ul_ipv6,
 							 ipsec_spi_rekeyed_egress, ipsec_key_rekeyed_egress, ipsec_salt_rekeyed_egress)
 		sa = grpc_client.getsa(vni1, ipsec_spi_rekeyed_egress, "egress", local_ul_ipv6, neigh_vni1_ul_ipv6)
-		assert sa['key'] == ipsec_key_rekeyed_egress and sa['salt'] == ipsec_salt_rekeyed_egress, \
+		assert sa['key_fingerprint'] == key_fingerprint(ipsec_key_rekeyed_egress, ipsec_salt_rekeyed_egress), \
 			"Egress association was not replaced with the key material asked for"
 		# the association is still filed under its VNI, but it is no longer the one that was named
 		grpc_client.expect_error(462).getsa(vni1, ipsec_spi_egress, "egress", local_ul_ipv6, neigh_vni1_ul_ipv6)

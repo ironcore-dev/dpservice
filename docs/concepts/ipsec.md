@@ -291,7 +291,7 @@ every one of them fails with `IPSEC_DISABLED` rather than being absent from the 
 | RPC | Purpose |
 | --- | --- |
 | `CreateSecurityAssociation` | Install one unidirectional association, with its key material |
-| `GetSecurityAssociation` | Read one back, including its key and salt |
+| `GetSecurityAssociation` | Read one back, with a fingerprint of its key material in place of the key and salt |
 | `UpdateSecurityAssociation` | Replace an egress association in place, with no gap in what it protects |
 | `DeleteSecurityAssociation` | Remove one |
 | `ListSecurityAssociations` | Report the identity of each one, never its key material |
@@ -380,8 +380,12 @@ rest of the API already uses, and it leaves the key material readable in a captu
 management channel - which is a statement about how little this interface is trusted, not a
 feature.
 
-`GetSecurityAssociationResponse` mirrors this message field for field, with `status` prepended,
-and it does return the key and the salt.
+`GetSecurityAssociationResponse` mirrors this message, with `status` prepended, except for the key
+material: it never returns the key or the salt. It returns `key_fingerprint` in their place, SHA-256 of
+the key followed by the salt, both as raw bytes at the length the algorithm defines, hex-encoded. A
+caller holding key material can tell from it whether an association uses that key material, which is
+what a control plane needs to decide whether an association it finds installed after a restart can stay.
+Anyone else learns nothing from it that would let them decrypt the traffic.
 
 ### Replacing one
 
@@ -519,7 +523,9 @@ has to be passed to both ends of a tunnel or neither.
   the ICV covers, so a mismatch fails every frame rather than degrading. See
   [extended sequence numbers are opt-in](#extended-sequence-numbers-are-opt-in).
 - **The management API is trusted.** It has no TLS and it is assumed to be reachable only from
-  the host it runs on. [`GetSecurityAssociation`](#the-grpc-interface) returns the key and salt.
+  the host it runs on. Anyone who can reach it can create, replace and delete associations, but
+  cannot read their key material: [`GetSecurityAssociation`](#the-grpc-interface) returns only a
+  fingerprint of it.
 - **A peer sharing our /64 can collide with itself.** Because only the first 64 bits are matched,
   an egress association and its ingress mirror see the same address pair when the peer's underlay
   prefix is our own, and then only the lookup SPI tells them apart - the VNI on one side, the wire

@@ -233,6 +233,16 @@ struct dpgrpc_ipsec_sa {
 	bool				esn;
 };
 
+// A Security Association as GetSecurityAssociation reports it: the key material itself never
+// leaves dpservice, only its fingerprint does, see dp_ipsec_get_key_fingerprint()
+struct dpgrpc_ipsec_sa_info {
+	struct dpgrpc_ipsec_sa_id	id;
+	enum dp_ipsec_algo	algo;
+	uint8_t				key_fingerprint[DP_IPSEC_KEY_FINGERPRINT_LEN];
+	uint32_t			replay_window;
+	bool				esn;
+};
+
 // A replacement for a live Security Association: 'sa.id' names the one being replaced, current
 // wire SPI and all, and the rest of 'sa' is what it becomes - with 'new_spi' as the SPI its ESP
 // headers will carry, which is the one field that cannot travel in the id.
@@ -329,7 +339,7 @@ struct dpgrpc_reply {
 		struct dpgrpc_versions		versions;
 		struct dpgrpc_capture_stop	capture_stop;
 		struct dpgrpc_capture		capture_get;
-		struct dpgrpc_ipsec_sa		ipsec_sa;
+		struct dpgrpc_ipsec_sa_info	ipsec_sa;
 		struct dpgrpc_iface_encryption	iface_encryption;
 	};
 };

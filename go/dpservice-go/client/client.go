@@ -918,11 +918,10 @@ func (c *client) GetSecurityAssociation(ctx context.Context, id *api.SecurityAss
 	}
 	retSa.SecurityAssociationMeta = *meta
 	retSa.Spec = api.SecurityAssociationSpec{
-		Algorithm:    strings.ToLower(res.GetAlgorithm().String()),
-		Key:          string(res.GetKey()),
-		Salt:         string(res.GetSalt()),
-		ReplayWindow: res.GetReplayWindow(),
-		Esn:          res.GetEsn(),
+		Algorithm:      strings.ToLower(res.GetAlgorithm().String()),
+		KeyFingerprint: string(res.GetKeyFingerprint()),
+		ReplayWindow:   res.GetReplayWindow(),
+		Esn:            res.GetEsn(),
 	}
 	return retSa, nil
 }

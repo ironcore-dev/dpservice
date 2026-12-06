@@ -386,14 +386,14 @@ func (t defaultTableConverter) natTable(nats []api.Nat) (*TableData, error) {
 func (t defaultTableConverter) securityAssociationTable(sas []api.SecurityAssociation) (*TableData, error) {
 	headers := []any{"VNI", "SPI", "Direction", "Algorithm", "SrcUnderlay", "DstUnderlay", "ReplayWindow", "ESN"}
 	if t.Wide {
-		headers = append(headers, "Key", "Salt")
+		headers = append(headers, "KeyFingerprint")
 	}
 
 	columns := make([][]any, len(sas))
 	for i, sa := range sas {
 		columns[i] = []any{sa.Vni, sa.Spi, sa.Direction, sa.Spec.Algorithm, sa.SrcUnderlay, sa.DstUnderlay, sa.Spec.ReplayWindow, sa.Spec.Esn}
 		if t.Wide {
-			columns[i] = append(columns[i], sa.Spec.Key, sa.Spec.Salt)
+			columns[i] = append(columns[i], sa.Spec.KeyFingerprint)
 		}
 	}
 

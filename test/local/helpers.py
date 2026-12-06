@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: SAP SE or an SAP affiliate company and IronCore contributors
 # SPDX-License-Identifier: Apache-2.0
 
+import hashlib
 import shlex
 import time
 
@@ -11,6 +12,10 @@ from scapy.layers.inet6 import IPv6, ICMPv6EchoRequest, ICMPv6EchoReply, _ICMPv6
 
 from config import *
 
+
+# What GetSecurityAssociation reports in place of the key material, see dp_ipsec_get_key_fingerprint()
+def key_fingerprint(key, salt):
+	return hashlib.sha256(bytes.fromhex(key) + bytes.fromhex(salt)).hexdigest()
 
 def request_ip(vm, src_mac=None):
 	scapy.config.conf.checkIPaddr = False
