@@ -276,7 +276,7 @@ int dp_telemetry_init(void)
 		DP_TELEMETRY_REGISTER_COMMAND(virtsvc, used_port_count, "Returns the number of ports in use by each virtual service."),
 #endif
 		DP_TELEMETRY_REGISTER_COMMAND(table, saturation, "Returns the current and maximal capacity of each hash table."),
-		DP_TELEMETRY_REGISTER_COMMAND(ipsec, blocked_drops, "Returns the number of packets dropped for an egress Security Association with no usable sequence number."),
+		DP_TELEMETRY_REGISTER_COMMAND(ipsec, blocked_drops, "Returns the number of packets dropped for a blocked Security Association."),
 		DP_TELEMETRY_REGISTER_COMMAND(firewall, rule_count, "Returns the number of firewall rules for each VF interface (attached VM)."),
 	};
 

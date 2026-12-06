@@ -85,7 +85,13 @@ static __rte_always_inline rte_edge_t get_next_index(__rte_unused struct rte_nod
 // "Ingress associations are bound to their VNI" in docs/concepts/ipsec.md.
 static __rte_always_inline bool ipsec_decap_admit(struct rte_mbuf *m, struct dp_ipsec_sa *sa)
 {
-	return likely(dp_vnf_resolve_tunnel_dst(m) && dp_get_flow_ptr(m)->tun_info.dst_vni == sa->vni);
+	if (unlikely(!dp_vnf_resolve_tunnel_dst(m) || dp_get_flow_ptr(m)->tun_info.dst_vni != sa->vni))
+		return false;
+	if (unlikely(sa->blocked)) {
+		dp_ipsec_count_blocked_drop();
+		return false;
+	}
+	return true;
 }
 
 // Only an authenticated frame gets here, see dp_ipsec_seq_sync_count_ingress()

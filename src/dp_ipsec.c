@@ -882,6 +882,8 @@ static void dp_ipsec_activate_egress(struct dp_ipsec_sa *sa, uint64_t now_ns)
 	first_seq = sa->synced_seq + DP_IPSEC_SEQ_JUMP_FLOOR + age_ns * DP_IPSEC_SEQ_MAX_RATE / NS_PER_S;
 
 	if (DP_FAILED(dp_ipsec_restart_at(sa, first_seq))) {
+		DPS_LOG_ERR("Blocking egress Security Association until a rekey, it cannot be moved to its new position",
+					DP_LOG_VNI(sa->vni), DP_LOG_VALUE(sa->spi));
 		sa->blocked = true;
 		return;
 	}
@@ -894,9 +896,11 @@ static void dp_ipsec_activate_ingress(struct dp_ipsec_sa *sa)
 	if (!sa->esn || !sa->synced_at_ns)
 		return;
 
+	// The restart has already wiped librte_ipsec's state for it, so it cannot simply stay where it was
 	if (DP_FAILED(dp_ipsec_restart_at(sa, sa->synced_seq))) {
-		DPS_LOG_ERR("Cannot move ingress Security Association to its last position",
+		DPS_LOG_ERR("Blocking ingress Security Association until it is replaced, it cannot be moved to its last position",
 					DP_LOG_VNI(sa->vni), DP_LOG_VALUE(sa->spi));
+		sa->blocked = true;
 		return;
 	}
 	sa->seq = sa->synced_seq;

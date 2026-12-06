@@ -109,7 +109,8 @@ struct dp_ipsec_sa {
 	uint64_t			synced_seq;
 	uint64_t			synced_at_ns;
 	// A new Active had no usable value for this egress association, so sending under it could repeat
-	// a nonce. Its traffic is dropped until a rekey replaces it.
+	// a nonce, or could not restart librte_ipsec's state for it in either direction, which leaves
+	// that state wiped. Its traffic is dropped until a rekey replaces it.
 	bool				blocked;
 	void				*session;
 	// librte_ipsec's view of this very association: it owns the ESP framing, the sequence
