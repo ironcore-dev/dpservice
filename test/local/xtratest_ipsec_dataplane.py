@@ -195,7 +195,7 @@ def test_ipsec_aes256_round_trip(prepare_ipv4, grpc_client, ipsec_peer):
 	sa = grpc_client.getsa(vni1, ipsec_spi_aes256, "ingress", neigh_vni1_ul_ipv6, local_ul_ipv6)
 	assert sa['algorithm'] == "aes_256_gcm", \
 		"Association created with --algorithm=aes-256-gcm came back as something else"
-	assert sa['key'] == ipsec_key_aes256, \
+	assert sa['key_fingerprint'] == key_fingerprint(ipsec_key_aes256, ipsec_salt_aes256), \
 		"256-bit key did not survive the round trip through the gRPC layer"
 
 	try:

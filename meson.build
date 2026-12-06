@@ -67,6 +67,8 @@ grpccpp_dep = dependency('grpc++')
 thread_dep = dependency('threads')
 libuuid_dep = dependency('uuid')
 pcap_dep = dependency('pcap')
+# SHA-256 for the key fingerprint GetSecurityAssociation reports instead of the key
+libcrypto_dep = dependency('libcrypto')
 
 protoc = find_program('protoc')
 grpc_cpp = find_program('grpc_cpp_plugin')

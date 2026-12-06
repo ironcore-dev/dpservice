@@ -1308,12 +1308,11 @@ const char* GetSecurityAssociationCall::FillRequest(struct dpgrpc_request* reque
 }
 void GetSecurityAssociationCall::ParseReply(struct dpgrpc_reply* reply)
 {
-	struct dpgrpc_ipsec_sa *sa = &reply->ipsec_sa;
+	struct dpgrpc_ipsec_sa_info *sa = &reply->ipsec_sa;
 
 	ParseSecurityAssociationId(&sa->id, reply_.mutable_id());
 	reply_.set_algorithm(GrpcConv::IpsecAlgoToGrpc(sa->algo));
-	reply_.set_key(GrpcConv::BytesToHex(sa->key, (size_t)dp_ipsec_get_key_len(sa->algo)));
-	reply_.set_salt(GrpcConv::BytesToHex(sa->salt, (size_t)dp_ipsec_get_salt_len(sa->algo)));
+	reply_.set_key_fingerprint(GrpcConv::BytesToHex(sa->key_fingerprint, sizeof(sa->key_fingerprint)));
 	reply_.set_replay_window(sa->replay_window);
 	reply_.set_esn(sa->esn);
 }

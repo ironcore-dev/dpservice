@@ -37,8 +37,10 @@ def test_ipsec_sa_lifecycle(prepare_ipv4, grpc_client):
 		"Security Association came back with the wrong direction"
 	assert sa['algorithm'] == "aes_128_gcm", \
 		"Security Association came back with the wrong algorithm"
-	assert sa['key'] == sa_key and sa['salt'] == sa_salt, \
-		"Security Association came back with the wrong key material"
+	assert sa['key_fingerprint'] == key_fingerprint(sa_key, sa_salt), \
+		"Security Association came back with the fingerprint of other key material"
+	assert 'key' not in sa and 'salt' not in sa, \
+		"Security Association came back with its key material"
 	# the addresses are stored masked, which is what is actually matched per packet
 	assert sa['src_underlay'] == sa_src_prefix and sa['dst_underlay'] == sa_dst_prefix, \
 		"Security Association is not matched on the first 64 bits of the addresses"
@@ -153,9 +155,9 @@ def test_ipsec_sa_coexistence(prepare_ipv4, grpc_client):
 	grpc_client.addsa(sa_vni, sa_spi, "ingress", sa_dst, sa_src, sa_key, sa_salt)
 	grpc_client.addsa(sa_vni, sa_spi + 1, "ingress", sa_dst, sa_src, sa_key_alt, sa_salt)
 
-	assert grpc_client.getsa(sa_vni, sa_spi, "ingress", sa_dst, sa_src)['key'] == sa_key, \
+	assert grpc_client.getsa(sa_vni, sa_spi, "ingress", sa_dst, sa_src)['key_fingerprint'] == key_fingerprint(sa_key, sa_salt), \
 		"The second ingress association displaced the first"
-	assert grpc_client.getsa(sa_vni, sa_spi + 1, "ingress", sa_dst, sa_src)['key'] == sa_key_alt, \
+	assert grpc_client.getsa(sa_vni, sa_spi + 1, "ingress", sa_dst, sa_src)['key_fingerprint'] == key_fingerprint(sa_key_alt, sa_salt), \
 		"Two ingress associations on one VNI and peer cannot coexist"
 
 	grpc_client.delsa(sa_vni, sa_spi, "ingress", sa_dst, sa_src)
@@ -224,7 +226,7 @@ def test_ipsec_sa_update_errors(prepare_ipv4, grpc_client):
 	# one, which is why the inbound path adds a second association instead
 	grpc_client.expect_error(468).updatesa(sa_vni, sa_spi, "ingress", sa_dst, sa_src,
 										   sa_spi + 1, sa_key_alt, sa_salt)
-	assert grpc_client.getsa(sa_vni, sa_spi, "ingress", sa_dst, sa_src)['key'] == sa_key, 		"A refused replacement disturbed the ingress association"
+	assert grpc_client.getsa(sa_vni, sa_spi, "ingress", sa_dst, sa_src)['key_fingerprint'] == key_fingerprint(sa_key, sa_salt), 		"A refused replacement disturbed the ingress association"
 
 	# naming the association by a wire SPI it does not carry finds nothing, even though the entry
 	# it would replace is filed under the VNI and is right there
@@ -242,7 +244,7 @@ def test_ipsec_sa_update_errors(prepare_ipv4, grpc_client):
 
 	# none of which replaced anything
 	sa = grpc_client.getsa(sa_vni, sa_spi, "egress", sa_src, sa_dst)
-	assert sa['spi'] == sa_spi and sa['key'] == sa_key, 		"A refused replacement left the association changed"
+	assert sa['spi'] == sa_spi and sa['key_fingerprint'] == key_fingerprint(sa_key, sa_salt), 		"A refused replacement left the association changed"
 
 	grpc_client.delsa(sa_vni, sa_spi, "egress", sa_src, sa_dst)
 	grpc_client.delsa(sa_vni, sa_spi, "ingress", sa_dst, sa_src)
@@ -259,7 +261,7 @@ def test_ipsec_sa_update_replaces_everything(prepare_ipv4, grpc_client):
 
 	sa = grpc_client.getsa(sa_vni, sa_spi + 1, "egress", sa_src, sa_dst)
 	assert sa['spi'] == sa_spi + 1, 		"Replaced association did not take the new wire SPI"
-	assert sa['key'] == sa_key_256 and sa['algorithm'] == "aes_256_gcm", 		"Replaced association did not take the new key material"
+	assert sa['key_fingerprint'] == key_fingerprint(sa_key_256, sa_salt) and sa['algorithm'] == "aes_256_gcm", 		"Replaced association did not take the new key material"
 	assert sa['esn'] is True, 		"Replaced association did not take the options it was given"
 	# and it is still one entry, filed where it always was
 	assert sa['vni'] == sa_vni and sa['src_underlay'] == sa_src_prefix and sa['dst_underlay'] == sa_dst_prefix, 		"Replacing an association moved it"
@@ -284,7 +286,7 @@ def test_ipsec_sa_update_with_full_database(prepare_ipv4, grpc_client):
 
 	grpc_client.updatesa(sa_vni, sa_spi, "egress", sa_src, sa_dst, sa_spi, sa_key_alt, sa_salt)
 	grpc_client.updatesa(sa_vni, sa_spi, "egress", sa_src, sa_dst, sa_spi, sa_key, sa_salt)
-	assert grpc_client.getsa(sa_vni, sa_spi, "egress", sa_src, sa_dst)['key'] == sa_key, \
+	assert grpc_client.getsa(sa_vni, sa_spi, "egress", sa_src, sa_dst)['key_fingerprint'] == key_fingerprint(sa_key, sa_salt), \
 		"Association not replaced while the database is full"
 
 	for spi in spis:
@@ -303,8 +305,8 @@ def test_ipsec_sa_algorithm_and_esn(prepare_ipv4, grpc_client):
 	sa = grpc_client.getsa(sa_vni, sa_spi, "ingress", sa_dst, sa_src)
 	assert sa['algorithm'] == "aes_256_gcm", \
 		"Security Association came back with the wrong algorithm"
-	# 64 hex digits, i.e. nothing was cut down to the 128-bit key every other association here uses
-	assert sa['key'] == sa_key_256, \
+	# all 64 hex digits, i.e. nothing was cut down to the 128-bit key every other association here uses
+	assert sa['key_fingerprint'] == key_fingerprint(sa_key_256, sa_salt), \
 		"256-bit key did not survive the round trip"
 	assert sa['esn'] is True, \
 		"Security Association created with extended sequence numbers did not report them"

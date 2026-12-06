@@ -1070,7 +1070,7 @@ static int dp_process_update_security_association(struct dp_grpc_responder *resp
 static int dp_process_get_security_association(struct dp_grpc_responder *responder)
 {
 	struct dpgrpc_ipsec_sa_id *request = &responder->request.get_sa;
-	struct dpgrpc_ipsec_sa *reply = dp_grpc_single_reply(responder);
+	struct dpgrpc_ipsec_sa_info *reply = dp_grpc_single_reply(responder);
 	struct dp_ipsec_sa_spec spec = {
 		.spi = request->spi,
 		.vni = request->vni,
@@ -1093,8 +1093,11 @@ static int dp_process_get_security_association(struct dp_grpc_responder *respond
 	// the stored addresses are the masked ones, i.e. what is actually being matched
 	dp_copy_ipv6(&reply->id.src, &sa.src);
 	dp_copy_ipv6(&reply->id.dst, &sa.dst);
-	rte_memcpy(reply->key, sa.key, sizeof(reply->key));
-	rte_memcpy(reply->salt, sa.salt, sizeof(reply->salt));
+	if (DP_FAILED(dp_ipsec_get_key_fingerprint(&sa, reply->key_fingerprint))) {
+		DPGRPC_LOG_WARNING("Cannot compute the key fingerprint of a Security Association",
+						   DP_LOG_VNI(sa.vni), DP_LOG_SPI(sa.spi));
+		return DP_GRPC_ERR_OUT_OF_MEMORY;
+	}
 	reply->replay_window = sa.replay_window;
 	reply->esn = sa.esn;
 

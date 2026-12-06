@@ -24,6 +24,7 @@ extern "C" {
 // docs/concepts/ipsec.md for the deliberate limitations of this initial implementation.
 #define DP_IPSEC_MAX_KEY_LEN	32	// AES-256, the longest key any supported algorithm takes
 #define DP_IPSEC_MAX_SALT_LEN	4	// implicit part of the GCM nonce, never on the wire
+#define DP_IPSEC_KEY_FINGERPRINT_LEN	32	// SHA-256, see dp_ipsec_get_key_fingerprint()
 #define DP_IPSEC_IV_LEN		8	// explicit part of the GCM nonce, carried in the packet
 #define DP_IPSEC_ICV_LEN	16
 #define DP_IPSEC_AAD_LEN	8	// the ESP header, i.e. SPI and sequence number
@@ -200,6 +201,11 @@ static inline void dp_ipsec_seq_sync_count_ingress(struct dp_ipsec_sa *sa, uint3
 // added to one table. Returns DP_ERROR for an unknown algorithm.
 int dp_ipsec_get_key_len(enum dp_ipsec_algo algo);
 int dp_ipsec_get_salt_len(enum dp_ipsec_algo algo);
+
+// What GetSecurityAssociation reports in place of the key material: SHA-256 of the key followed by
+// the salt, both as raw bytes at the length the algorithm defines. It tells a caller holding the
+// key material whether it is what the association uses, and tells anyone else nothing.
+int dp_ipsec_get_key_fingerprint(const struct dp_ipsec_sa *sa, uint8_t fingerprint[DP_IPSEC_KEY_FINGERPRINT_LEN]);
 
 // Security Association lifecycle. All of these run on the worker thread, reached through the
 // ordinary gRPC request path, and all return DP_GRPC_* codes.

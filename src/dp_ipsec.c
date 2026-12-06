@@ -4,6 +4,7 @@
 #include "dp_ipsec.h"
 #include <string.h>
 #include <time.h>
+#include <openssl/evp.h>
 #include <rte_cryptodev.h>
 #include <rte_cycles.h>
 #include <rte_dev.h>
@@ -129,6 +130,30 @@ int dp_ipsec_get_salt_len(enum dp_ipsec_algo algo)
 		return DP_ERROR;
 
 	return dp_ipsec_algos[algo].salt_len;
+}
+
+int dp_ipsec_get_key_fingerprint(const struct dp_ipsec_sa *sa, uint8_t fingerprint[DP_IPSEC_KEY_FINGERPRINT_LEN])
+{
+	const struct dp_ipsec_algo_spec *spec = &dp_ipsec_algos[sa->algo];
+	unsigned int len = 0;
+	EVP_MD_CTX *ctx;
+	int ret = DP_ERROR;
+
+	static_assert(DP_IPSEC_KEY_FINGERPRINT_LEN == 32, "The key fingerprint is a SHA-256 digest");
+
+	ctx = EVP_MD_CTX_new();
+	if (!ctx)
+		return DP_ERROR;
+
+	if (EVP_DigestInit_ex(ctx, EVP_sha256(), NULL)
+		&& EVP_DigestUpdate(ctx, sa->key, spec->key_len)
+		&& EVP_DigestUpdate(ctx, sa->salt, spec->salt_len)
+		&& EVP_DigestFinal_ex(ctx, fingerprint, &len)
+		&& len == DP_IPSEC_KEY_FINGERPRINT_LEN)
+		ret = DP_OK;
+
+	EVP_MD_CTX_free(ctx);
+	return ret;
 }
 
 static int dp_ipsec_create_device(int socket_id)

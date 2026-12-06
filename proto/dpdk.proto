@@ -754,10 +754,15 @@ message GetSecurityAssociationResponse {
 	// The underlay addresses come back as matched, i.e. masked to the supported prefix length
 	SecurityAssociationId id = 2;
 	IpsecAlgorithm algorithm = 3;
-	bytes key = 4;
-	bytes salt = 5;
+	// The key material itself is never returned, so a caller with access to this API cannot read
+	// what would let it decrypt the traffic. What is returned instead is enough to tell whether an
+	// association uses the key material a caller holds: SHA-256 of the key followed by the salt,
+	// both as raw bytes rather than hex, at the length the algorithm defines. Hex-encoded, 64 digits.
+	bytes key_fingerprint = 8;
 	uint32 replay_window = 6;
 	bool esn = 7;
+	reserved 4, 5;
+	reserved "key", "salt";
 }
 
 message ListSecurityAssociationsRequest {

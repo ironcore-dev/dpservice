@@ -4,6 +4,8 @@
 package api
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/netip"
 	"reflect"
@@ -719,12 +721,31 @@ func (m *SecurityAssociation) String() string {
 
 type SecurityAssociationSpec struct {
 	Algorithm string `json:"algorithm"`
-	Key       string `json:"key,omitempty"`
-	Salt      string `json:"salt,omitempty"`
+	// Hex-encoded key material, given to create or replace an association. dpservice never returns it.
+	Key  string `json:"key,omitempty"`
+	Salt string `json:"salt,omitempty"`
+	// What GetSecurityAssociation returns in place of Key and Salt, see KeyFingerprint().
+	KeyFingerprint string `json:"key_fingerprint,omitempty"`
 	// Anti-replay window in packets, ingress only. Zero disables replay checking.
 	ReplayWindow uint32 `json:"replay_window"`
 	// Extended sequence numbers (RFC 4304). Both ends of a tunnel have to agree on this.
 	Esn bool `json:"esn"`
+}
+
+// KeyFingerprint is what GetSecurityAssociation reports for an association using this hex-encoded
+// key and salt: SHA-256 of the two as raw bytes, key first, hex-encoded. Comparing it with the
+// association's KeyFingerprint tells whether the association uses this key material.
+func KeyFingerprint(key, salt string) (string, error) {
+	rawKey, err := hex.DecodeString(key)
+	if err != nil {
+		return "", fmt.Errorf("invalid key: %w", err)
+	}
+	rawSalt, err := hex.DecodeString(salt)
+	if err != nil {
+		return "", fmt.Errorf("invalid salt: %w", err)
+	}
+	digest := sha256.Sum256(append(rawKey, rawSalt...))
+	return hex.EncodeToString(digest[:]), nil
 }
 
 // SecurityAssociationList is what is installed, by identity only: the items carry no spec.
