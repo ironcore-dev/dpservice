@@ -272,6 +272,25 @@ def test_ipsec_sa_update_replaces_everything(prepare_ipv4, grpc_client):
 
 	grpc_client.delsa(sa_vni, sa_spi, "egress", sa_src, sa_dst)
 
+# A replacement is built while the association it replaces is still encrypting, so for a moment
+# both hold a crypto session. A host at the limit has to be able to rekey all the same, and more
+# than once, as the old association's session has to be given back each time.
+def test_ipsec_sa_update_with_full_database(prepare_ipv4, grpc_client):
+	grpc_client.addsa(sa_vni, sa_spi, "egress", sa_src, sa_dst, sa_key, sa_salt)
+	spis = [sa_spi + 1 + i for i in range(64 - len(grpc_client.listsas()))]
+	for spi in spis:
+		grpc_client.addsa(sa_vni, spi, "ingress", sa_dst, sa_src, sa_key, sa_salt)
+	grpc_client.expect_error(209).addsa(sa_vni, spis[-1] + 1, "ingress", sa_dst, sa_src, sa_key, sa_salt)
+
+	grpc_client.updatesa(sa_vni, sa_spi, "egress", sa_src, sa_dst, sa_spi, sa_key_alt, sa_salt)
+	grpc_client.updatesa(sa_vni, sa_spi, "egress", sa_src, sa_dst, sa_spi, sa_key, sa_salt)
+	assert grpc_client.getsa(sa_vni, sa_spi, "egress", sa_src, sa_dst)['key'] == sa_key, \
+		"Association not replaced while the database is full"
+
+	for spi in spis:
+		grpc_client.delsa(sa_vni, spi, "ingress", sa_dst, sa_src)
+	grpc_client.delsa(sa_vni, sa_spi, "egress", sa_src, sa_dst)
+
 
 # The two per-association options that change what the cipher does rather than merely which
 # addresses it covers. Both are reported back, because a control plane that cannot read them back

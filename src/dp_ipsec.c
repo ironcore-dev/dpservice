@@ -28,7 +28,9 @@
 #define DP_IPSEC_QUEUE_PAIR			0
 #define DP_IPSEC_NB_QUEUE_PAIRS		1	// only one graph worker exists
 #define DP_IPSEC_QP_DESCRIPTORS		2048
-#define DP_IPSEC_NB_SESSIONS		DP_IPSEC_MAX_SA	// one per Security Association
+// One per Security Association, plus the one a replacement holds while the association it
+// replaces is still encrypting, see dp_ipsec_update_sa()
+#define DP_IPSEC_NB_SESSIONS		(DP_IPSEC_MAX_SA + 1)
 #define DP_IPSEC_OP_POOL_SIZE		1024
 #define DP_IPSEC_OP_CACHE_SIZE		64
 // The software PMD completes inside the enqueue call, this is only here so that a device
