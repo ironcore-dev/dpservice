@@ -235,6 +235,10 @@ void dp_ipsec_lookup_sa(const union rte_ipsec_sad_key *keys[], struct dp_ipsec_s
 
 // Submit a whole burst and wait for it to complete. The chosen software PMD does the work
 // inside the enqueue call, so this returns without ever really spinning.
+// NOTE: an operation the device has not returned within the retries is not waited for. The caller
+// frees it with the rest, which is only safe because a synchronous PMD never leaves one behind:
+// with an asynchronous one, a later dequeue would hand back freed operations and dropped packets.
+// dp_ipsec_create_device() refuses any other driver for that reason.
 // NOTE: completed operations are written back in completion order, which is not necessarily
 // the order they were submitted in, so the caller has to find its packet via op->sym->m_src
 // rather than by position.

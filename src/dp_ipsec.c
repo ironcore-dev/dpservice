@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "dp_ipsec.h"
+#include <string.h>
 #include <time.h>
 #include <rte_cryptodev.h>
 #include <rte_cycles.h>
@@ -20,6 +21,9 @@
 // disabled in the DPDK build this project uses. Hardware devices (crypto_mlx5) will need
 // this to become a configuration option.
 #define DP_IPSEC_CRYPTODEV_NAME		"crypto_openssl0"
+// The only driver dp_ipsec_create_device() accepts: it completes every operation inside the
+// enqueue call, which the IPsec nodes rely on, see dp_ipsec_process_burst()
+#define DP_IPSEC_CRYPTODEV_DRIVER	"crypto_openssl"
 
 #define DP_IPSEC_SESSION_POOL_NAME	"ipsec_session_pool"
 #define DP_IPSEC_OP_POOL_NAME		"ipsec_op_pool"
@@ -34,7 +38,8 @@
 #define DP_IPSEC_OP_POOL_SIZE		1024
 #define DP_IPSEC_OP_CACHE_SIZE		64
 // The software PMD completes inside the enqueue call, this is only here so that a device
-// that never completes an operation cannot hang the graph worker forever
+// that never completes an operation cannot hang the graph worker forever. Anything still in the
+// device after these is freed regardless, see dp_ipsec_process_burst().
 #define DP_IPSEC_DEQUEUE_RETRIES	32
 
 // Sequence sync, see "Sequence sync" in docs/concepts/ipsec.md
@@ -136,6 +141,7 @@ static int dp_ipsec_create_device(int socket_id)
 		.nb_descriptors = DP_IPSEC_QP_DESCRIPTORS,
 		.mp_session = NULL,  // sessions are created up-front, never sessionless
 	};
+	struct rte_cryptodev_info info;
 	int ret;
 
 	// rte_vdev_init() lives in the vdev bus driver, which a shared DPDK build does not
@@ -154,6 +160,16 @@ static int dp_ipsec_create_device(int socket_id)
 		return DP_ERROR;
 	}
 	dp_ipsec_dev_id = (uint8_t)ret;
+
+	// The IPsec nodes free every operation of a burst once dp_ipsec_process_burst() returns,
+	// including one a device is still working on. Only a driver that completes inside the enqueue
+	// call makes that safe, an asynchronous one needs the nodes to wait for their operations.
+	rte_cryptodev_info_get(dp_ipsec_dev_id, &info);
+	if (!info.driver_name || strcmp(info.driver_name, DP_IPSEC_CRYPTODEV_DRIVER) != 0) {
+		DPS_LOG_ERR("Crypto driver is not synchronous like crypto_openssl, IPsec needs a rework to use it",
+					DP_LOG_NAME(DP_IPSEC_CRYPTODEV_NAME));
+		return DP_ERROR;
+	}
 
 	ret = rte_cryptodev_configure(dp_ipsec_dev_id, &config);
 	if (DP_FAILED(ret)) {

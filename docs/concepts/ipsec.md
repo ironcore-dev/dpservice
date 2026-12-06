@@ -550,7 +550,10 @@ has to be passed to both ends of a tunnel or neither.
   There is no error to say so. This is the cost of defaulting to false and it is not mitigated
   anywhere in the code.
 - **Software crypto only.** The `crypto_openssl` PMD is created by dp-service itself when the mode
-  is enabled; hardware crypto devices are not used. The PMD requires DPDK to have been built with
+  is enabled; hardware crypto devices are not used. The IPsec nodes rely on it completing every
+  operation inside the enqueue call, and free a burst's operations as soon as it returns, so
+  dp-service refuses to start with any other driver: an asynchronous one, such as a hardware
+  device, needs the nodes reworked to wait for their operations. The PMD requires DPDK to have been built with
   libcrypto, which is why the builder stage installs `libssl-dev`. `dpservice-bin` then links
   `libssl` and `libcrypto` directly, so they are needed at runtime even without `--enable-ipsec`,
   and both runtime images install `libssl3t64` rather than relying on the base image happening to

@@ -167,7 +167,9 @@ static __rte_always_inline uint16_t dp_ipsec_node_process(struct rte_graph *grap
 		}
 	}
 
-	// freeing via the untouched array, the processed one is in completion order
+	// Freeing via the untouched array, the processed one is in completion order. This frees
+	// operations the device has not returned as well, which only a synchronous PMD makes safe,
+	// see dp_ipsec_process_burst().
 	for (uint16_t i = 0; i < nb_objs; ++i)
 		rte_crypto_op_free(ops[i]);
 
