@@ -148,10 +148,16 @@ class SyncCut:
 		run_command(f"ip link set {sync_tap_a} master {sync_bridge}")
 
 
+# Asked of the secondary's telemetry socket directly, as test_telemetry.py does: the tester image
+# carries DPDK's libraries but none of its scripts, dpdk-telemetry.py included
 def blocked_drops():
-	out = subprocess.run(["dpdk-telemetry.py", "-f", "hatest"], input="/dp_service/ipsec/blocked_drops\n",
-						 capture_output=True, text=True, check=True).stdout
-	return json.loads(out[out.index('{"/dp_service/ipsec'):].splitlines()[0])["/dp_service/ipsec/blocked_drops"]["dropped"]
+	request = "/dp_service/ipsec/blocked_drops"
+
+	with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as client:
+		client.connect("/var/run/dpdk/hatest/dpdk_telemetry.v2")
+		client.recv(1024)
+		client.send(request.encode())
+		return json.loads(client.recv(1024).decode())[request]["dropped"]
 
 
 @pytest.fixture
