@@ -23,6 +23,8 @@ dp_sources = [
   'nodes/firewall_node.c',
   'nodes/ipip_decap_node.c',
   'nodes/ipip_encap_node.c',
+  'nodes/ipsec_decap_node.c',
+  'nodes/ipsec_encap_node.c',
   'nodes/ipv4_lookup_node.c',
   'nodes/ipv6_lookup_node.c',
   'nodes/ipv6_nd_node.c',
@@ -51,6 +53,7 @@ dp_sources = [
   'dp_iface.c',
   'dp_internal_stats.c',
   'dp_ipaddr.c',
+  'dp_ipsec.c',
   'dp_lb.c',
   'dp_log.c',
   'dp_lpm.c',
@@ -80,7 +83,7 @@ endif
 exe = executable('dpservice-bin',
   sources: [ dp_sources, grpc_generated, grpc_health_generated, version_h ],
   include_directories: [ includes ],
-  dependencies: [ dpdk_dep, proto_dep, grpc_dep, grpccpp_dep, thread_dep, libuuid_dep, pcap_dep ]
+  dependencies: [ dpdk_dep, proto_dep, grpc_dep, grpccpp_dep, thread_dep, libuuid_dep, pcap_dep, libcrypto_dep ]
 )
 
 if get_option('enable_usermode')

@@ -3,6 +3,7 @@
 
 #include "nodes/sync_node.h"
 #include "dp_error.h"
+#include "dp_ipsec.h"
 #include "dp_sync.h"
 #include "nodes/common_node.h"
 
@@ -53,6 +54,15 @@ static __rte_always_inline void process_packet(const struct rte_mbuf *pkt)
 		dp_synchronize_virtsvc_connections();
 #endif
 		dp_synchronize_port_neigh_macs();
+		dp_ipsec_seq_sync_request();
+		break;
+	case DP_SYNC_MSG_IPSEC_SEQ:
+		if (!backup_mode) {
+			DPS_LOG_WARNING("Invalid sync IPsec message for active dpservice");
+			break;
+		}
+		dp_ipsec_seq_sync_receive((const struct dp_sync_msg_ipsec_seq *)(sync_hdr + 1),
+								  rte_pktmbuf_data_len(pkt) - sizeof(*eth_hdr) - sizeof(*sync_hdr));
 		break;
 	case DP_SYNC_MSG_NAT_CREATE:
 		if (!backup_mode) {
@@ -112,6 +122,9 @@ static uint16_t sync_node_process(struct rte_graph *graph,
 
 	RTE_SET_USED(graph);
 	RTE_SET_USED(nb_objs);  // this is a source node, input data is not present yet
+
+	if (!backup_mode)
+		dp_ipsec_seq_sync_tick();
 
 	do {
 		n_pkts = rte_eth_rx_burst(sync_port_id, 0, (struct rte_mbuf **)objs, RTE_GRAPH_BURST_SIZE);

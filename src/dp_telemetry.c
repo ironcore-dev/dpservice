@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "dp_error.h"
+#include "dp_ipsec.h"
 #include "dp_graph.h"
 #include "dp_log.h"
 #ifdef ENABLE_VIRTSVC
@@ -245,6 +246,15 @@ static int dp_telemetry_handle_firewall_rule_count(const char *cmd,
 	return DP_OK;
 }
 
+static int dp_telemetry_handle_ipsec_blocked_drops(const char *cmd,
+												   __rte_unused const char *params,
+												   struct rte_tel_data *data)
+{
+	if (DP_FAILED(dp_telemetry_start_dict(data, cmd)))
+		return DP_ERROR;
+	return rte_tel_data_add_dict_uint(data, "dropped", dp_ipsec_get_blocked_drops());
+}
+
 //
 // Entrypoints
 //
@@ -266,6 +276,7 @@ int dp_telemetry_init(void)
 		DP_TELEMETRY_REGISTER_COMMAND(virtsvc, used_port_count, "Returns the number of ports in use by each virtual service."),
 #endif
 		DP_TELEMETRY_REGISTER_COMMAND(table, saturation, "Returns the current and maximal capacity of each hash table."),
+		DP_TELEMETRY_REGISTER_COMMAND(ipsec, blocked_drops, "Returns the number of packets dropped for a blocked Security Association."),
 		DP_TELEMETRY_REGISTER_COMMAND(firewall, rule_count, "Returns the number of firewall rules for each VF interface (attached VM)."),
 	};
 

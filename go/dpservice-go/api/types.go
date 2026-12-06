@@ -4,6 +4,8 @@
 package api
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/netip"
 	"reflect"
@@ -360,6 +362,7 @@ type InterfaceSpec struct {
 	Metering        *MeteringParams     `json:"metering,omitempty"`
 	FirewallParams  *FirewallParamsSpec `json:"firewall_params,omitempty"`
 	HostName        string              `json:"hostname,omitempty"`
+	Encrypt         bool                `json:"encrypt"`
 }
 
 type VirtualFunction struct {
@@ -682,29 +685,149 @@ type CaptureGetStatusSpec struct {
 	Interfaces      []CaptureInterface `json:"interfaces,omitempty"`
 }
 
+// SecurityAssociation is one direction of an IPsec Security Association for the underlay
+// tunnel. The underlay addresses are matched on their first 64 bits only, so one association
+// covers a peer host rather than each of its individual underlay addresses.
+type SecurityAssociation struct {
+	TypeMeta                `json:",inline"`
+	SecurityAssociationMeta `json:"metadata"`
+	// Left out of a list, which reports what is installed by identity only.
+	Spec   SecurityAssociationSpec `json:"spec,omitzero"`
+	Status Status                  `json:"status"`
+}
+
+// SecurityAssociationMeta names one association. dpservice matches all of it, and files the
+// association under the vni when it is egress and under the spi when it is ingress - which is
+// not something a caller has to know or provide differently.
+type SecurityAssociationMeta struct {
+	Vni         uint32      `json:"vni"`
+	Spi         uint32      `json:"spi"`
+	Direction   string      `json:"direction"`
+	SrcUnderlay *netip.Addr `json:"src_underlay,omitempty"`
+	DstUnderlay *netip.Addr `json:"dst_underlay,omitempty"`
+}
+
+func (m *SecurityAssociationMeta) GetName() string {
+	return fmt.Sprintf("%s/%d/%d/%v-%v", m.Direction, m.Vni, m.Spi, m.SrcUnderlay, m.DstUnderlay)
+}
+
+func (m *SecurityAssociation) GetStatus() Status {
+	return m.Status
+}
+
+func (m *SecurityAssociation) String() string {
+	return fmt.Sprintf("%s <vni %d, spi %d, %v -> %v>", m.Direction, m.Vni, m.Spi, m.SrcUnderlay, m.DstUnderlay)
+}
+
+type SecurityAssociationSpec struct {
+	Algorithm string `json:"algorithm"`
+	// Hex-encoded key material, given to create or replace an association. dpservice never returns it.
+	Key  string `json:"key,omitempty"`
+	Salt string `json:"salt,omitempty"`
+	// What GetSecurityAssociation returns in place of Key and Salt, see KeyFingerprint().
+	KeyFingerprint string `json:"key_fingerprint,omitempty"`
+	// Anti-replay window in packets, ingress only. Zero disables replay checking.
+	ReplayWindow uint32 `json:"replay_window"`
+	// Extended sequence numbers (RFC 4304). Both ends of a tunnel have to agree on this.
+	Esn bool `json:"esn"`
+}
+
+// KeyFingerprint is what GetSecurityAssociation reports for an association using this hex-encoded
+// key and salt: SHA-256 of the two as raw bytes, key first, hex-encoded. Comparing it with the
+// association's KeyFingerprint tells whether the association uses this key material.
+func KeyFingerprint(key, salt string) (string, error) {
+	rawKey, err := hex.DecodeString(key)
+	if err != nil {
+		return "", fmt.Errorf("invalid key: %w", err)
+	}
+	rawSalt, err := hex.DecodeString(salt)
+	if err != nil {
+		return "", fmt.Errorf("invalid salt: %w", err)
+	}
+	digest := sha256.Sum256(append(rawKey, rawSalt...))
+	return hex.EncodeToString(digest[:]), nil
+}
+
+// SecurityAssociationList is what is installed, by identity only: the items carry no spec.
+type SecurityAssociationList struct {
+	TypeMeta `json:",inline"`
+	Status   Status                `json:"status"`
+	Items    []SecurityAssociation `json:"items"`
+}
+
+func (l *SecurityAssociationList) GetItems() []Object {
+	res := make([]Object, len(l.Items))
+	for i := range l.Items {
+		res[i] = &l.Items[i]
+	}
+	return res
+}
+
+func (m *SecurityAssociationList) GetStatus() Status {
+	return m.Status
+}
+
+// SecurityAssociationUpdate is what an association becomes when it is replaced: a new wire SPI
+// and a complete new spec. Nothing is carried over from the association being replaced, and the
+// replacement starts a sequence number of its own - so it needs key material that association
+// has not used before.
+type SecurityAssociationUpdate struct {
+	NewSpi uint32                  `json:"new_spi"`
+	Spec   SecurityAssociationSpec `json:"spec"`
+}
+
+// InterfaceEncryption is an interface's encryption policy: whether its underlay traffic must be
+// carried inside ESP. It is symmetric - an encrypting interface neither sends nor accepts
+// underlay traffic in the clear - so both ends of a tunnel have to agree or nothing passes.
+type InterfaceEncryption struct {
+	TypeMeta                `json:",inline"`
+	InterfaceEncryptionMeta `json:"metadata"`
+	Spec                    InterfaceEncryptionSpec `json:"spec"`
+	Status                  Status                  `json:"status"`
+}
+
+type InterfaceEncryptionMeta struct {
+	InterfaceID string `json:"interface_id"`
+}
+
+type InterfaceEncryptionSpec struct {
+	Encrypt bool `json:"encrypt"`
+}
+
+func (m *InterfaceEncryptionMeta) GetName() string {
+	return m.InterfaceID
+}
+
+func (m *InterfaceEncryption) GetStatus() Status {
+	return m.Status
+}
+
 var (
-	InterfaceKind              = reflect.TypeOf(Interface{}).Name()
-	InterfaceListKind          = reflect.TypeOf(InterfaceList{}).Name()
-	LoadBalancerKind           = reflect.TypeOf(LoadBalancer{}).Name()
-	LoadBalancerListKind       = reflect.TypeOf(LoadBalancerList{}).Name()
-	LoadBalancerTargetKind     = reflect.TypeOf(LoadBalancerTarget{}).Name()
-	LoadBalancerTargetListKind = reflect.TypeOf(LoadBalancerTargetList{}).Name()
-	LoadBalancerPrefixKind     = reflect.TypeOf(LoadBalancerPrefix{}).Name()
-	PrefixKind                 = reflect.TypeOf(Prefix{}).Name()
-	PrefixListKind             = reflect.TypeOf(PrefixList{}).Name()
-	VirtualIPKind              = reflect.TypeOf(VirtualIP{}).Name()
-	RouteKind                  = reflect.TypeOf(Route{}).Name()
-	RouteListKind              = reflect.TypeOf(RouteList{}).Name()
-	NatKind                    = reflect.TypeOf(Nat{}).Name()
-	NatListKind                = reflect.TypeOf(NatList{}).Name()
-	NeighborNatKind            = reflect.TypeOf(NeighborNat{}).Name()
-	FirewallRuleKind           = reflect.TypeOf(FirewallRule{}).Name()
-	FirewallRuleListKind       = reflect.TypeOf(FirewallRuleList{}).Name()
-	FirewallParamsKind         = reflect.TypeOf(FirewallParams{}).Name()
-	InitializedKind            = reflect.TypeOf(Initialized{}).Name()
-	VniKind                    = reflect.TypeOf(Vni{}).Name()
-	VersionKind                = reflect.TypeOf(Version{}).Name()
-	CaptureStartKind           = reflect.TypeOf(CaptureStart{}).Name()
-	CaptureStopKind            = reflect.TypeOf(CaptureStop{}).Name()
-	CaptureStatusKind          = reflect.TypeOf(CaptureStatus{}).Name()
+	InterfaceKind               = reflect.TypeOf(Interface{}).Name()
+	InterfaceEncryptionKind     = reflect.TypeOf(InterfaceEncryption{}).Name()
+	InterfaceListKind           = reflect.TypeOf(InterfaceList{}).Name()
+	LoadBalancerKind            = reflect.TypeOf(LoadBalancer{}).Name()
+	LoadBalancerListKind        = reflect.TypeOf(LoadBalancerList{}).Name()
+	LoadBalancerTargetKind      = reflect.TypeOf(LoadBalancerTarget{}).Name()
+	LoadBalancerTargetListKind  = reflect.TypeOf(LoadBalancerTargetList{}).Name()
+	LoadBalancerPrefixKind      = reflect.TypeOf(LoadBalancerPrefix{}).Name()
+	PrefixKind                  = reflect.TypeOf(Prefix{}).Name()
+	PrefixListKind              = reflect.TypeOf(PrefixList{}).Name()
+	VirtualIPKind               = reflect.TypeOf(VirtualIP{}).Name()
+	RouteKind                   = reflect.TypeOf(Route{}).Name()
+	RouteListKind               = reflect.TypeOf(RouteList{}).Name()
+	NatKind                     = reflect.TypeOf(Nat{}).Name()
+	NatListKind                 = reflect.TypeOf(NatList{}).Name()
+	NeighborNatKind             = reflect.TypeOf(NeighborNat{}).Name()
+	FirewallRuleKind            = reflect.TypeOf(FirewallRule{}).Name()
+	FirewallRuleListKind        = reflect.TypeOf(FirewallRuleList{}).Name()
+	FirewallParamsKind          = reflect.TypeOf(FirewallParams{}).Name()
+	InitializedKind             = reflect.TypeOf(Initialized{}).Name()
+	VniKind                     = reflect.TypeOf(Vni{}).Name()
+	VersionKind                 = reflect.TypeOf(Version{}).Name()
+	CaptureStartKind            = reflect.TypeOf(CaptureStart{}).Name()
+	CaptureStopKind             = reflect.TypeOf(CaptureStop{}).Name()
+	CaptureStatusKind           = reflect.TypeOf(CaptureStatus{}).Name()
+	SecurityAssociationKind     = reflect.TypeOf(SecurityAssociation{}).Name()
+	SecurityAssociationListKind = reflect.TypeOf(SecurityAssociationList{}).Name()
 )

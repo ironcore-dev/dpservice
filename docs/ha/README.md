@@ -25,6 +25,8 @@ To implement proper high-availability without (almost) any flow interruption, so
 
 This is achieved via a dedicated bridge with a TAP interface assigned to each instance. This way the [graph loop](../sys_design/) can handle synchronization like any other traffic and not special thread or handler is needed.
 
+With `--enable-ipsec`, it also synchronizes how far each Security Association has counted, see [sequence sync](../concepts/ipsec.md#sequence-sync).
+
 Dpservice synchronizes NAT entries, Virtual service entries, MAC addresses of VFs, for details see the [implementation specifics](implementation_specifics.md).
 
 The bridge and two TAP devices are handled by `prepare.sh` and thus by the `initContainer` of the `dp-service` pod.

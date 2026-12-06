@@ -29,6 +29,7 @@ func List(factory DPDKClientFactory) *cobra.Command {
 		ListLoadBalancerTargets(factory, rendererOptions),
 		ListNats(factory, rendererOptions),
 		ListLoadBalancers(factory, rendererOptions),
+		ListSecurityAssociations(factory, rendererOptions),
 	}
 
 	cmd.Short = fmt.Sprintf("Lists one of %v", CommandNames(subcommands))

@@ -155,6 +155,7 @@ func ProtoInterfaceToInterface(dpdkIface *proto.Interface) (*Interface, error) {
 			Metering:       ProtoMeteringParamsToInterfaceMeteringParams(dpdkIface.GetMeteringParams()),
 			FirewallParams: ProtoFirewallParamsToInterfaceFirewallParams(dpdkIface.GetFirewallParams()),
 			HostName:       dpdkIface.Hostname,
+			Encrypt:        dpdkIface.GetEncrypt(),
 		},
 	}, nil
 }
