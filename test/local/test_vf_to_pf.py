@@ -15,7 +15,8 @@ def reply_icmp_pkt_from_vm1(nat_ul_ipv6, pf_tap):
 	reply_pkt = (Ether(dst=pkt[Ether].src, src=pkt[Ether].dst) /
 				 IPv6(dst=nat_ul_ipv6, src=pkt[IPv6].dst) /
 				 IP(dst=pkt[IP].src, src=pkt[IP].dst) /
-				 ICMP(type=0, id=pkt[ICMP].id, seq=pkt[ICMP].seq))
+				 ICMP(type=0, id=pkt[ICMP].id, seq=pkt[ICMP].seq) /
+				 pkt[ICMP].payload)
 	delayed_sendp(reply_pkt, pf_tap)
 
 def reply_icmp_pkt_from_vm1_identifier_check(nat_ul_ipv6):
@@ -97,14 +98,16 @@ def test_vf_to_pf_network_nat_icmp_identifier_check(prepare_ipv4, grpc_client, p
 
 	grpc_client.delnat(VM1.name)
 
-def test_vf_to_pf_network_nat_icmpv6(prepare_ipv4, grpc_client):
+@pytest.mark.parametrize("payload", [b"", b"\xA5"], ids=["even", "odd"])
+def test_vf_to_pf_network_nat_icmpv6(prepare_ipv4, grpc_client, payload):
 	nat_ul_ipv6 = grpc_client.addnat(VM1.name, nat_vip, nat_local_min_port, nat_local_max_port)
 
 	threading.Thread(target=reply_icmp_pkt_from_vm1, args=(nat_ul_ipv6, PF0.tap)).start()
 
 	icmp_pkt = (Ether(dst=PF0.mac, src=VM1.mac) /
 					 IPv6(dst=public_nat64_ipv6, src=VM1.ipv6) /
-					 ICMPv6EchoRequest(seq=1))
+					 ICMPv6EchoRequest(seq=1) /
+					 Raw(load=payload))
 
 	delayed_sendp(icmp_pkt, VM1.tap)
 
@@ -112,6 +115,7 @@ def test_vf_to_pf_network_nat_icmpv6(prepare_ipv4, grpc_client):
 	dst_ip = pkt[IPv6].dst
 	assert dst_ip == VM1.ipv6, \
 		f"Bad ECHO reply (dst ip: {dst_ip})"
+	assert pkt[ICMPv6EchoReply].data == payload, "Echo payload was not preserved"
 
 	grpc_client.delnat(VM1.name)
 
