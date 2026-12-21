@@ -85,9 +85,11 @@ static void dp_fill_boot_file_option(struct dp_dhcpv6_reply_options *reply_optio
 	char ipv6_str[INET6_ADDRSTRLEN];
 	uint16_t url_len;
 
+	if (!port->iface.cfg.pxe_ip.is_v6)
+		return;
+
 	reply_options->pxe_mode = MODE;
 	reply_options->boot_file_url.op_code = htons(DHCPV6_OPT_BOOT_FILE);
-	assert(port->iface.cfg.pxe_ip.is_v6);
 	DP_IPADDR_TO_STR(&port->iface.cfg.pxe_ip, ipv6_str);
 
 	if (MODE == DP_PXE_MODE_TFTP)
@@ -110,19 +112,18 @@ static __rte_always_inline int parse_options(struct rte_mbuf *m,
 											 size_t options_len,
 											 struct dp_dhcpv6_reply_options *reply_options)
 {
-	uint16_t op_code;
 	uint16_t op_len = 0;
 	const struct dhcpv6_option *opt;
 	const struct dhcpv6_opt_vnd_cls *opt_vnd;
 	const struct dhcpv6_opt_usr_cls *opt_usr;
-	struct dp_port *port = dp_get_in_port(m);
+	const struct dp_port *port = dp_get_in_port(m);
 
 	for (size_t i = 0;
 		 i + sizeof(struct dhcpv6_option) < (size_t)options_len;  // len already checked for being positive
 		 i += sizeof(struct dhcpv6_option) + op_len
 	) {
 		opt = (const struct dhcpv6_option *)&options[i];
-		op_code = ntohs(opt->op_code);
+		uint16_t op_code = ntohs(opt->op_code);
 		op_len = ntohs(opt->op_len);
 		if (i + op_len > options_len) {
 			DPS_LOG_WARNING("Malformed DHCPv6 option", DP_LOG_VALUE(op_code));
@@ -263,7 +264,6 @@ static int generate_reply_options(struct rte_mbuf *m, uint8_t *options, int opti
 
 	if (reply_options.pxe_mode != DP_PXE_MODE_NONE) {
 		memcpy(options, &reply_options.boot_file_url, reply_options.opt_boot_file_len);
-		options += reply_options.opt_boot_file_len;
 	}
 
 	return reply_options_len;

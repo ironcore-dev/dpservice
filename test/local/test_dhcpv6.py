@@ -31,7 +31,7 @@ class DHCP6OptUserClassWithSubOption(DHCP6OptUserClass):
 			p = p[:2] + struct.pack("!H", length) + p[4:]
 		return p + pay
 
-def request_ipv6(vm, pxe_mode):
+def request_ipv6(vm, pxe_mode, pxe_configured=True):
 	DUID = DUID_LL(lladdr=vm.mac)
 	IAID = 0x18702501
 	pxe_class = None
@@ -62,6 +62,7 @@ def request_ipv6(vm, pxe_mode):
 	sol = DHCP6_Solicit(trid=random.randint(0, 16777215))
 	pkt = eth / ip6 / udp / sol / iana_op / rc_op / et_op / cid_op / opt_req / pxe_class
 	answer = srp1(pkt, iface=vm.tap, type=ETH_P_IPV6, timeout=sniff_timeout)
+	assert answer is not None, "No DHCPv6 reply received"
 	validate_checksums(answer)
 	duid = answer[DHCP6OptClientId].duid
 	assert duid == DUID, \
@@ -83,13 +84,16 @@ def request_ipv6(vm, pxe_mode):
 		f"DHCPv6 reply does not specify the correct DNS servers: {dns_servers} instead of {dhcpv6_dns1} and {dhcpv6_dns2}"
 
 	boot_file_url_option = answer.getlayer(DHCP6OptBootFileUrl)
-	assert boot_file_url_option is not None, "Boot File URL option not in DHCPv6 reply"
-	boot_file_url = boot_file_url_option.optdata
-	if pxe_mode == PXE_MODE:
-		expected_url = f"tftp://[{pxe_server}]/{pxe_file_name}"
+	if pxe_configured:
+		assert boot_file_url_option is not None, "Boot File URL option not in DHCPv6 reply"
+		boot_file_url = boot_file_url_option.optdata
+		if pxe_mode == PXE_MODE:
+			expected_url = f"tftp://[{pxe_server}]/{pxe_file_name}"
+		else:
+			expected_url = f"http://[{pxe_server}]/{ipxe_file_name}"
+		assert boot_file_url.decode('utf-8') == expected_url, f"Received Boot File URL is incorrect: {boot_file_url.decode('utf-8')}"
 	else:
-		expected_url = f"http://[{pxe_server}]/{ipxe_file_name}"
-	assert boot_file_url.decode('utf-8') == expected_url, f"Received Boot File URL is incorrect: {boot_file_url.decode('utf-8')}"
+		assert boot_file_url_option is None, "Unexpected Boot File URL option for non-PXE interface"
 
 	req = DHCP6_Request()
 	iana_op = DHCP6OptIA_NA(iaid=IAID, T1=0, T2=0, ianaopts=[answer[DHCP6OptIAAddress]])
@@ -118,6 +122,11 @@ def test_dhcpv6_vf0(prepare_ifaces):
 
 def test_dhcpv6_vf1(prepare_ifaces):
 	request_ipv6(VM2, IPXE_MODE)
+
+
+@pytest.mark.parametrize("pxe_mode", [PXE_MODE, IPXE_MODE])
+def test_dhcpv6_pxe_not_configured(prepare_ifaces, pxe_mode):
+	request_ipv6(VM3, pxe_mode, pxe_configured=False)
 
 
 def make_dhcpv6_pkt(msg_class, vm, iaid=0xBEEF0001):
