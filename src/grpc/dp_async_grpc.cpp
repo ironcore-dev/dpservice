@@ -950,6 +950,9 @@ const char* CreateFirewallRuleCall::FillRequest(struct dpgrpc_request* request)
 	struct dp_fwall_rule *dp_rule = &request->add_fwrule.rule;
 	struct dp_port_filter *dp_ports = &dp_rule->filter.tcp_udp;
 
+	const auto src_ip_version = grpc_rule.source_prefix().ip().ipver();
+	const auto dst_ip_version = grpc_rule.destination_prefix().ip().ipver();
+
 	DPGRPC_LOG_INFO("Adding firewall rule",
 					DP_LOG_IFACE(request_.interface_id().c_str()),
 					DP_LOG_FWRULE(grpc_rule.id().c_str()),
@@ -964,28 +967,25 @@ const char* CreateFirewallRuleCall::FillRequest(struct dpgrpc_request* request)
 		return "Invalid interface_id";
 	if (SNPRINTF_FAILED(dp_rule->rule_id, grpc_rule.id()))
 		return "Invalid rule id";
-	if (grpc_rule.source_prefix().ip().ipver() != IpVersion::IPV4 && grpc_rule.source_prefix().ip().ipver() != IpVersion::IPV6)
-		return "Invalid source_prefix.ip.ipver";
+	if (src_ip_version != dst_ip_version)
+		return "Source and destination IP versions must match";
+	if (src_ip_version != IpVersion::IPV4 && src_ip_version != IpVersion::IPV6)
+		return "Invalid source/destination_prefix.ip.ipver"; // src and dst versions are equal!
 	if (!GrpcConv::GrpcToDpAddress(grpc_rule.source_prefix().ip(), &dp_rule->src_ip))
 		return "Invalid source_prefix.ip";
-	if (grpc_rule.source_prefix().ip().ipver() == IpVersion::IPV4) {
+	if (src_ip_version == IpVersion::IPV4) { // src and dst versions match. No need test to dst.
 		if (!GrpcConv::Ipv4PrefixLenToMask(grpc_rule.source_prefix().length(), &dp_rule->src_mask))
 			return "Invalid source_prefix.length";
-	} else {
-		if (!GrpcConv::Ipv6PrefixLenToMask(grpc_rule.source_prefix().length(), &dp_rule->src_mask))
-			return "Invalid ip6 source_prefix.length";
-	}
-	if (grpc_rule.destination_prefix().ip().ipver() != IpVersion::IPV4 && grpc_rule.destination_prefix().ip().ipver() != IpVersion::IPV6)
-		return "Invalid destination_prefix.ip.ipver";
-	if (!GrpcConv::GrpcToDpAddress(grpc_rule.destination_prefix().ip(), &dp_rule->dest_ip))
-		return "Invalid destination_prefix.ip";
-	if (grpc_rule.destination_prefix().ip().ipver() == IpVersion::IPV4) {
 		if (!GrpcConv::Ipv4PrefixLenToMask(grpc_rule.destination_prefix().length(), &dp_rule->dest_mask))
 			return "Invalid destination_prefix.length";
 	} else {
+		if (!GrpcConv::Ipv6PrefixLenToMask(grpc_rule.source_prefix().length(), &dp_rule->src_mask))
+			return "Invalid ip6 source_prefix.length";
 		if (!GrpcConv::Ipv6PrefixLenToMask(grpc_rule.destination_prefix().length(), &dp_rule->dest_mask))
 			return "Invalid ip6 destination_prefix.length";
 	}
+	if (!GrpcConv::GrpcToDpAddress(grpc_rule.destination_prefix().ip(), &dp_rule->dest_ip))
+		return "Invalid destination_prefix.ip";
 	if (!GrpcConv::GrpcToDpFwallDirection(grpc_rule.direction(), &dp_rule->dir))
 		return "Invalid direction";
 	if (!GrpcConv::GrpcToDpFwallAction(grpc_rule.action(), &dp_rule->action))
