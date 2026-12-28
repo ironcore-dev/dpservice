@@ -110,21 +110,23 @@ static __rte_always_inline int parse_options(struct rte_mbuf *m,
 											 size_t options_len,
 											 struct dp_dhcpv6_reply_options *reply_options)
 {
-	uint16_t op_code;
-	uint16_t op_len = 0;
 	const struct dhcpv6_option *opt;
 	const struct dhcpv6_opt_vnd_cls *opt_vnd;
 	const struct dhcpv6_opt_usr_cls *opt_usr;
-	struct dp_port *port = dp_get_in_port(m);
+	const struct dp_port *port = dp_get_in_port(m);
 
-	for (size_t i = 0;
-		 i + sizeof(struct dhcpv6_option) < (size_t)options_len;  // len already checked for being positive
-		 i += sizeof(struct dhcpv6_option) + op_len
-	) {
+	// `i` is the index into the `options` data slice. Note that the step size is unknown (without
+	// accessing potentially out-of-bounds data). Therefore, the loop has no increment statement.
+	for (size_t i = 0; i < options_len;) {
+		if (options_len - i < sizeof(struct dhcpv6_option)) {
+			DPS_LOG_WARNING("Truncated DHCPv6 option header");
+			return DP_ERROR;
+		}
 		opt = (const struct dhcpv6_option *)&options[i];
-		op_code = ntohs(opt->op_code);
-		op_len = ntohs(opt->op_len);
-		if (i + op_len > options_len) {
+		const uint16_t op_code = ntohs(opt->op_code);
+		const uint16_t op_len = ntohs(opt->op_len);
+
+		if (op_len > options_len - i - sizeof(struct dhcpv6_option)) {
 			DPS_LOG_WARNING("Malformed DHCPv6 option", DP_LOG_VALUE(op_code));
 			return DP_ERROR;
 		}
@@ -164,16 +166,27 @@ static __rte_always_inline int parse_options(struct rte_mbuf *m,
 			reply_options->opt_rapid_len = sizeof(struct dhcpv6_option);
 			break;
 		case DHCPV6_OPT_VENDOR_CLASS:
+			if (op_len < sizeof(opt_vnd->entp_id) + sizeof(opt_vnd->opq_data_len)) {
+				DPS_LOG_WARNING("Malformed DHCPv6 VENDOR_CLASS option");
+				return DP_ERROR;
+			}
 			opt_vnd = (const struct dhcpv6_opt_vnd_cls *)opt;
-			if (opt_vnd->opq_data_len >= DP_VND_CLASS_ID_LEN
-				&& memmem(opt_vnd->opq_data, op_len, DP_VND_CLASS_ID_COMP_STR, DP_VND_CLASS_ID_LEN)
+			if (ntohs(opt_vnd->opq_data_len) >= DP_VND_CLASS_ID_LEN
+				&& memmem(opt_vnd->opq_data,
+						  op_len - sizeof(opt_vnd->entp_id) - sizeof(opt_vnd->opq_data_len),
+						  DP_VND_CLASS_ID_COMP_STR, DP_VND_CLASS_ID_LEN)
 			)
 				dp_fill_boot_file_option(reply_options, DP_PXE_MODE_TFTP, DP_PXE_TFTP_PATH, port);
 			break;
 
 		case DHCPV6_OPT_USER_CLASS:
+			if (op_len < sizeof(opt_usr->sub_opt_len)) {
+				DPS_LOG_WARNING("Malformed DHCPv6 USER_CLASS option");
+				return DP_ERROR;
+			}
 			opt_usr = (const struct dhcpv6_opt_usr_cls *)opt;
 			if (ntohs(opt_usr->sub_opt_len) == DP_USER_CLASS_INF_LEN
+				&& op_len >= sizeof(opt_usr->sub_opt_len) + DP_USER_CLASS_INF_LEN
 				&& !memcmp(opt_usr->sub_opt_data, DP_USER_CLASS_INF_COMP_STR, DP_USER_CLASS_INF_LEN)
 			)
 				dp_fill_boot_file_option(reply_options, DP_PXE_MODE_HTTP, port->iface.cfg.pxe_str, port);
@@ -181,6 +194,7 @@ static __rte_always_inline int parse_options(struct rte_mbuf *m,
 		default:
 			break;
 		}
+		i += sizeof(struct dhcpv6_option) + op_len;
 	}
 	return DP_OK;
 }
@@ -263,7 +277,6 @@ static int generate_reply_options(struct rte_mbuf *m, uint8_t *options, int opti
 
 	if (reply_options.pxe_mode != DP_PXE_MODE_NONE) {
 		memcpy(options, &reply_options.boot_file_url, reply_options.opt_boot_file_len);
-		options += reply_options.opt_boot_file_len;
 	}
 
 	return reply_options_len;
