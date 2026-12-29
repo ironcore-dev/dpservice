@@ -224,7 +224,7 @@ def test_dhcpv6_raw_vendor_class_valid_tail_is_not_opaque_data(prepare_ifaces):
 	# option is valid too, so neither walker can hide a memmem bounds regression.
 	marker = b"PXEClient:Arch:00007"
 	vendor_data = (struct.pack("!IH", 343, len(marker)) +
-	               b"A" * 4 + marker[:-4])
+	               b"A" * 2 + marker[:-2])
 	answer = request_raw_dhcpv6_options(
 		VM1, raw_dhcpv6_option(16, vendor_data) + b"07\x00\x00")
 	assert answer is not None
@@ -253,6 +253,16 @@ def test_dhcpv6_raw_vendor_class_marker_outside_records(prepare_ifaces):
 	assert_dhcpv6_options_dropped(VM1, raw_dhcpv6_option(16, vendor_data))
 
 
+@pytest.mark.parametrize("trailing_record", [
+	pytest.param(b"\x00", id="truncated-record-header"),
+	pytest.param(struct.pack("!H", 1), id="overdeclared-record-payload"),
+])
+def test_dhcpv6_raw_vendor_class_validation_continues_after_pxe(prepare_ifaces, trailing_record):
+	marker = b"PXEClient:Arch:00007"
+	vendor_data = struct.pack("!IH", 343, len(marker)) + marker + trailing_record
+	assert_dhcpv6_options_dropped(VM1, raw_dhcpv6_option(16, vendor_data))
+
+
 def test_dhcpv6_raw_user_class_data_is_bounded(prepare_ifaces):
 	# The suboption declares four bytes but only contains "i"; the remaining
 	# marker bytes are a truncated option tail, not USER_CLASS data.
@@ -263,14 +273,18 @@ def test_dhcpv6_raw_user_class_data_is_bounded(prepare_ifaces):
 		"USER_CLASS comparison read beyond the option data"
 
 
-def test_dhcpv6_raw_user_class_valid_tail_is_not_suboption_data(prepare_ifaces):
-	# The following option is valid and completes "iPXE" only if memcmp reads
-	# beyond the USER_CLASS data.
+def test_dhcpv6_raw_user_class_overdeclared_record_is_dropped(prepare_ifaces):
+	# The trailing option is valid, so only USER_CLASS record validation can
+	# reject the declared four-byte payload containing just "iP".
 	user_data = struct.pack("!H", 4) + b"iP"
-	answer = request_raw_dhcpv6_options(
+	assert_dhcpv6_options_dropped(
 		VM1, raw_dhcpv6_option(15, user_data) + b"XE\x00\x00")
-	assert answer is not None
-	validate_checksums(answer)
-	assert DHCP6_Advertise in answer
-	assert DHCP6OptBootFileUrl not in answer, \
-		"USER_CLASS comparison consumed the following option"
+
+
+@pytest.mark.parametrize("trailing_record", [
+	pytest.param(b"\x00", id="truncated-record-header"),
+	pytest.param(struct.pack("!H", 1), id="overdeclared-record-payload"),
+])
+def test_dhcpv6_raw_user_class_validation_continues_after_ipxe(prepare_ifaces, trailing_record):
+	user_data = struct.pack("!H", 4) + b"iPXE" + trailing_record
+	assert_dhcpv6_options_dropped(VM1, raw_dhcpv6_option(15, user_data))
