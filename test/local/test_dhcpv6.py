@@ -199,6 +199,8 @@ def test_dhcpv6_raw_exact_final_rapid_commit(prepare_ifaces):
 	pytest.param(b"\x00", id="one-byte-option-header"),
 	pytest.param(b"\x00\x01\x00", id="three-byte-option-header"),
 	pytest.param(raw_dhcpv6_option(16, b"\x00" * 5), id="truncated-vendor-class-fixed-fields"),
+	pytest.param(raw_dhcpv6_option(16, struct.pack("!IH", 343, 0) + b"\x00"),
+	             id="truncated-vendor-class-record-header"),
 	pytest.param(raw_dhcpv6_option(15, b"\x00"), id="truncated-user-class-fixed-fields"),
 	pytest.param(raw_dhcpv6_option(14) + b"\x00", id="tail-after-valid-option"),
 ])
@@ -217,6 +219,40 @@ def test_dhcpv6_raw_vendor_class_search_is_bounded(prepare_ifaces):
 		"VENDOR_CLASS marker was found outside the option's opaque data"
 
 
+def test_dhcpv6_raw_vendor_class_valid_tail_is_not_opaque_data(prepare_ifaces):
+	# Padding makes the declared vendor-class record complete. The following
+	# option is valid too, so neither walker can hide a memmem bounds regression.
+	marker = b"PXEClient:Arch:00007"
+	vendor_data = (struct.pack("!IH", 343, len(marker)) +
+	               b"A" * 4 + marker[:-4])
+	answer = request_raw_dhcpv6_options(
+		VM1, raw_dhcpv6_option(16, vendor_data) + b"07\x00\x00")
+	assert answer is not None
+	validate_checksums(answer)
+	assert DHCP6_Advertise in answer
+	assert DHCP6OptBootFileUrl not in answer, \
+		"VENDOR_CLASS search consumed the following option"
+
+
+def test_dhcpv6_raw_vendor_class_pxe_in_later_record(prepare_ifaces):
+	marker = b"PXEClient:Arch:00007"
+	vendor_data = (struct.pack("!IH", 343, 1) + b"X" +
+	               struct.pack("!H", len(marker)) + marker)
+	answer = request_raw_dhcpv6_options(
+		VM1, raw_dhcpv6_option(16, vendor_data))
+	assert answer is not None
+	validate_checksums(answer)
+	assert DHCP6_Advertise in answer
+	assert DHCP6OptBootFileUrl in answer, \
+		"Valid PXE record after a short vendor-class record was ignored"
+
+
+def test_dhcpv6_raw_vendor_class_marker_outside_records(prepare_ifaces):
+	marker = b"PXEClient:Arch:00007"
+	vendor_data = (struct.pack("!IH", 343, len(marker)) + b"A" * len(marker) + marker)
+	assert_dhcpv6_options_dropped(VM1, raw_dhcpv6_option(16, vendor_data))
+
+
 def test_dhcpv6_raw_user_class_data_is_bounded(prepare_ifaces):
 	# The suboption declares four bytes but only contains "i"; the remaining
 	# marker bytes are a truncated option tail, not USER_CLASS data.
@@ -225,3 +261,16 @@ def test_dhcpv6_raw_user_class_data_is_bounded(prepare_ifaces):
 		VM1, raw_dhcpv6_option(15, user_data) + b"PXE")
 	assert answer is None or DHCP6OptBootFileUrl not in answer, \
 		"USER_CLASS comparison read beyond the option data"
+
+
+def test_dhcpv6_raw_user_class_valid_tail_is_not_suboption_data(prepare_ifaces):
+	# The following option is valid and completes "iPXE" only if memcmp reads
+	# beyond the USER_CLASS data.
+	user_data = struct.pack("!H", 4) + b"iP"
+	answer = request_raw_dhcpv6_options(
+		VM1, raw_dhcpv6_option(15, user_data) + b"XE\x00\x00")
+	assert answer is not None
+	validate_checksums(answer)
+	assert DHCP6_Advertise in answer
+	assert DHCP6OptBootFileUrl not in answer, \
+		"USER_CLASS comparison consumed the following option"

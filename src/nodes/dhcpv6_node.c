@@ -105,13 +105,31 @@ static void dp_fill_boot_file_option(struct dp_dhcpv6_reply_options *reply_optio
 }
 
 
+/**
+ * Validate all length-prefixed vendor-class-data records in a VENDOR_CLASS
+ * option and detect a PXE client record.
+ *
+ * The caller has already validated the complete outer option. This helper
+ * checks its fixed fields and requires every nested record's length field and
+ * declared payload to fit within the option. It searches each record only
+ * within its declared payload, including records after a short first record.
+ *
+ * @param opt Complete VENDOR_CLASS option.
+ * @param op_len Length of the option data, excluding its common header.
+ * @param is_pxe_client Set on success according to whether any record contains
+ * the supported PXE client marker. Meaningful only when this returns DP_OK.
+ * @return DP_OK for a valid option, DP_ERROR for a malformed option or record.
+ */
+static int dp_dhcpv6_parse_vendor_class(const struct dhcpv6_option *opt,
+										size_t op_len,
+										bool *is_pxe_client);
+
 static __rte_always_inline int parse_options(struct rte_mbuf *m,
 											 const uint8_t *options,
 											 size_t options_len,
 											 struct dp_dhcpv6_reply_options *reply_options)
 {
 	const struct dhcpv6_option *opt;
-	const struct dhcpv6_opt_vnd_cls *opt_vnd;
 	const struct dhcpv6_opt_usr_cls *opt_usr;
 	const struct dp_port *port = dp_get_in_port(m);
 
@@ -165,19 +183,15 @@ static __rte_always_inline int parse_options(struct rte_mbuf *m,
 			reply_options->opt_rapid.op_len = 0;
 			reply_options->opt_rapid_len = sizeof(struct dhcpv6_option);
 			break;
-		case DHCPV6_OPT_VENDOR_CLASS:
-			if (op_len < sizeof(opt_vnd->entp_id) + sizeof(opt_vnd->opq_data_len)) {
-				DPS_LOG_WARNING("Malformed DHCPv6 VENDOR_CLASS option");
+		case DHCPV6_OPT_VENDOR_CLASS: {
+			bool is_pxe_client;
+
+			if (DP_FAILED(dp_dhcpv6_parse_vendor_class(opt, op_len, &is_pxe_client)))
 				return DP_ERROR;
-			}
-			opt_vnd = (const struct dhcpv6_opt_vnd_cls *)opt;
-			if (ntohs(opt_vnd->opq_data_len) >= DP_VND_CLASS_ID_LEN
-				&& memmem(opt_vnd->opq_data,
-						  op_len - sizeof(opt_vnd->entp_id) - sizeof(opt_vnd->opq_data_len),
-						  DP_VND_CLASS_ID_COMP_STR, DP_VND_CLASS_ID_LEN)
-			)
+			if (is_pxe_client)
 				dp_fill_boot_file_option(reply_options, DP_PXE_MODE_TFTP, DP_PXE_TFTP_PATH, port);
 			break;
+		}
 
 		case DHCPV6_OPT_USER_CLASS:
 			if (op_len < sizeof(opt_usr->sub_opt_len)) {
@@ -381,4 +395,50 @@ static uint16_t dhcpv6_node_process(struct rte_graph *graph,
 {
 	dp_foreach_graph_packet(graph, node, objs, nb_objs, DP_GRAPH_NO_SPECULATED_NODE, get_next_index);
 	return nb_objs;
+}
+
+static int dp_dhcpv6_parse_vendor_class(const struct dhcpv6_option *opt,
+										size_t op_len,
+										bool *is_pxe_client)
+{
+	const struct dhcpv6_opt_vnd_cls *opt_vnd;
+	const uint8_t *record;
+	size_t remaining;
+
+	*is_pxe_client = false;
+	if (op_len < sizeof(opt_vnd->entp_id) + sizeof(opt_vnd->opq_data_len)) {
+		DPS_LOG_WARNING("Malformed DHCPv6 VENDOR_CLASS option");
+		return DP_ERROR;
+	}
+
+	opt_vnd = (const struct dhcpv6_opt_vnd_cls *)opt;
+	remaining = op_len - sizeof(opt_vnd->entp_id);
+	record = opt_vnd->opq_data - sizeof(opt_vnd->opq_data_len);
+
+	while (remaining > 0) {
+		rte_be16_t record_len_be;
+		size_t record_len;
+
+		if (remaining < sizeof(record_len_be)) {
+			DPS_LOG_WARNING("Truncated DHCPv6 VENDOR_CLASS record header");
+			return DP_ERROR;
+		}
+		memcpy(&record_len_be, record, sizeof(record_len_be));
+		record_len = ntohs(record_len_be);
+		record += sizeof(record_len_be);
+		remaining -= sizeof(record_len_be);
+
+		if (record_len > remaining) {
+			DPS_LOG_WARNING("Malformed DHCPv6 VENDOR_CLASS record");
+			return DP_ERROR;
+		}
+		if (record_len >= DP_VND_CLASS_ID_LEN
+			&& memmem(record, record_len, DP_VND_CLASS_ID_COMP_STR, DP_VND_CLASS_ID_LEN)
+		)
+			*is_pxe_client = true;
+
+		record += record_len;
+		remaining -= record_len;
+	}
+	return DP_OK;
 }
