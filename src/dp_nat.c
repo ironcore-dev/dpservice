@@ -267,7 +267,7 @@ int dp_del_dnat_ip(uint32_t d_ip, uint32_t vni)
 	return DP_GRPC_OK;
 }
 
-void dp_nat_chg_ip(struct dp_flow *df, struct rte_ipv4_hdr *ipv4_hdr,
+void dp_nat_chg_ip(const struct dp_flow *df, struct rte_ipv4_hdr *ipv4_hdr,
 				   struct rte_mbuf *m)
 {
 	struct rte_udp_hdr *udp_hdr;
@@ -319,15 +319,16 @@ void dp_nat_chg_ip(struct dp_flow *df, struct rte_ipv4_hdr *ipv4_hdr,
 static void dp_calculate_icmp_checksum(struct rte_icmp_hdr *icmp_hdr, size_t icmp_len)
 {
 	uint32_t sum = 0;
-	uint16_t word;
 	uint8_t *ptr = (uint8_t *)icmp_hdr;
 
 	icmp_hdr->icmp_cksum = 0;
 
-	for (size_t i = 0; i < icmp_len; i += 2) {
-		word = (uint16_t)((uint16_t)ptr[i] | ((uint16_t)ptr[i + 1] << 8));
+	for (size_t i = 0; i + 1 < icmp_len; i += 2) {
+		uint16_t word = (uint16_t)((uint16_t)ptr[i] | ((uint16_t)ptr[i + 1] << 8));
 		sum += word;
 	}
+	if (icmp_len % 2)
+		sum += ptr[icmp_len - 1];
 
 	while (sum >> 16)
 		sum = (sum & 0xFFFF) + (sum >> 16);
@@ -421,7 +422,7 @@ int dp_nat_chg_ipv6_to_ipv4_hdr(struct dp_flow *df, struct rte_mbuf *m, uint32_t
 int dp_nat_chg_ipv4_to_ipv6_hdr(struct dp_flow *df, struct rte_mbuf *m, const union dp_ipv6 *ipv6_addr)
 {
 	struct rte_ether_hdr *eth_hdr;
-	struct rte_ipv4_hdr *ipv4_hdr;
+	const struct rte_ipv4_hdr *ipv4_hdr;
 	struct rte_ipv6_hdr *ipv6_hdr;
 	struct rte_icmp_hdr *icmp_hdr;
 	struct rte_udp_hdr *udp_hdr;
@@ -615,15 +616,13 @@ int dp_find_new_port(struct snat_data *snat_data,
 	uint16_t min_port = snat_data->nat_port_range[0];
 	uint16_t max_port = snat_data->nat_port_range[1];
 	uint16_t port_range = max_port - min_port;
-	uint16_t tmp_port;
-	int ret;
 
 	iface_src_info_hash = (uint32_t)rte_hash_hash(ipv4_netnat_portmap_tbl, portmap_key);
 
 	for (uint16_t p = 0; p < port_range; ++p) {
-		tmp_port = min_port + (uint16_t)((iface_src_info_hash + p) % port_range);
+		uint16_t tmp_port = min_port + (uint16_t)((iface_src_info_hash + p) % port_range);
 		portoverload_tbl_key->nat_port = tmp_port;
-		ret = rte_hash_lookup(ipv4_netnat_portoverload_tbl, portoverload_tbl_key);
+		int ret = rte_hash_lookup(ipv4_netnat_portoverload_tbl, portoverload_tbl_key);
 		if (ret == -ENOENT) {
 			return DP_OK;
 		} else if (DP_FAILED(ret)) {
@@ -950,7 +949,6 @@ int dp_create_sync_snat_flows(void)
 	const struct netnat_portoverload_tbl_key *portoverload_key;
 	struct netnat_portoverload_sync_metadata *sync_metadata;
 	uint64_t timestamp = rte_rdtsc();  // NOTE: synced flows will have full default timeout
-	struct dp_port *port;
 	uint32_t index = 0;
 	int ret;
 
@@ -962,7 +960,7 @@ int dp_create_sync_snat_flows(void)
 		if (DP_FAILED(dp_cntrack_from_sync_nat(portoverload_key, sync_metadata, timestamp)))
 			DPS_LOG_WARNING("Cannot create conntrack flow from sync NAT entry");
 		// only now increase the counter (because DEC() is only ever called by flow timeout)
-		port = dp_get_port_by_id(sync_metadata->created_port_id);
+		struct dp_port *port = dp_get_port_by_id(sync_metadata->created_port_id);
 		if (port)
 			DP_STATS_NAT_INC_USED_PORT_CNT(port);
 	}

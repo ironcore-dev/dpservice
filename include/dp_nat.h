@@ -99,7 +99,7 @@ int dp_del_dnat_ip(uint32_t d_ip, uint32_t vni);
 struct dnat_data *dp_get_dnat_data(uint32_t d_ip, uint32_t vni);
 int dp_set_dnat_ip(uint32_t d_ip, uint32_t dnat_ip, uint32_t vni);
 
-void dp_nat_chg_ip(struct dp_flow *df, struct rte_ipv4_hdr *ipv4_hdr,
+void dp_nat_chg_ip(const struct dp_flow *df, struct rte_ipv4_hdr *ipv4_hdr,
 				   struct rte_mbuf *m);
 
 int dp_nat_chg_ipv6_to_ipv4_hdr(struct dp_flow *df, struct rte_mbuf *m, uint32_t nat_ip, rte_be32_t *dest_ip /* out */);
