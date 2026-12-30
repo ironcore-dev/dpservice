@@ -1343,6 +1343,33 @@ var _ = Describe("negative interface related tests", Label("negative"), func() {
 			Expect(err.Error()).To(Equal("firewall action can be only: drop/deny/0|accept/allow/1"))
 		})
 
+		It("should reject mixed source and destination IP families", func() {
+			src := netip.MustParsePrefix("1.1.1.1/32")
+			dst := netip.MustParsePrefix("2001:db8::1/128")
+			fwRule = api.FirewallRule{
+				FirewallRuleMeta: api.FirewallRuleMeta{InterfaceID: negativeTestIfaceID},
+				Spec: api.FirewallRuleSpec{
+					RuleID:            "MixedFamily",
+					TrafficDirection:  "ingress",
+					FirewallAction:    "accept",
+					Priority:          1000,
+					SourcePrefix:      &src,
+					DestinationPrefix: &dst,
+				},
+			}
+
+			By("using an IPv4 source and IPv6 destination")
+			_, err = dpdkClient.CreateFirewallRule(ctx, &fwRule)
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(Equal("rpc error: code = InvalidArgument desc = Source and destination IP versions must match"))
+
+			By("using an IPv6 source and IPv4 destination")
+			fwRule.Spec.SourcePrefix, fwRule.Spec.DestinationPrefix = fwRule.Spec.DestinationPrefix, fwRule.Spec.SourcePrefix
+			_, err = dpdkClient.CreateFirewallRule(ctx, &fwRule)
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(Equal("rpc error: code = InvalidArgument desc = Source and destination IP versions must match"))
+		})
+
 		It("should not list", func() {
 			By("not defining interface ID")
 			_, err = dpdkClient.ListFirewallRules(ctx, "")
