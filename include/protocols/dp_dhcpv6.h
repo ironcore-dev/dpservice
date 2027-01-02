@@ -101,12 +101,18 @@ struct dhcpv6_opt_ia_na {
 	struct dhcpv6_ia_na ia_na;
 } __rte_packed_end;
 
+/**
+ * DHCPv6 VENDOR_CLASS option (RFC 8415, Section 21.16).
+ *
+ * data contains a sequence of vendor-class-data records. Each record consists
+ * of a 16-bit length in network byte order, followed by its opaque data.
+ * https://www.rfc-editor.org/rfc/rfc8415#section-21.16
+ */
 struct __rte_packed_begin dhcpv6_opt_vnd_cls {
 	rte_be16_t op_code;
 	rte_be16_t op_len;
 	rte_be32_t entp_id;
-	rte_be16_t opq_data_len;
-	uint8_t opq_data[];
+	uint8_t data[];
 } __rte_packed_end;
 
 struct __rte_packed_begin dhcpv6_opt_usr_cls {

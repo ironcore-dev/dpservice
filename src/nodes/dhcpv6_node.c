@@ -125,18 +125,17 @@ static int dp_dhcpv6_parse_user_class(const struct dhcpv6_option *opt,
 									  bool *is_ipxe_client);
 
 /**
- * Validate all length-prefixed vendor-class-data records in a VENDOR_CLASS
- * option and detect a PXE client record.
+ * Validate all length-prefixed vendor-class-data records in a VENDOR_CLASS option and detect a PXE
+ * client record.
  *
- * The caller has already validated the complete outer option. This helper
- * checks its fixed fields and requires every nested record's length field and
- * declared payload to fit within the option. It searches each record only
- * within its declared payload, including records after a short first record.
+ * The caller has already validated the complete outer option. This helper checks its fixed fields
+ * and requires every nested record's length field and declared payload to fit within the option. It
+ * searches each record only within its declared payload.
  *
  * @param opt Complete VENDOR_CLASS option.
  * @param op_len Length of the option data, excluding its common header.
- * @param is_pxe_client Set on success according to whether any record contains
- * the supported PXE client marker. Meaningful only when this returns DP_OK.
+ * @param is_pxe_client Set on success according to whether any record contains the supported PXE
+ * client marker. Meaningful only when this returns DP_OK.
  * @return DP_OK for a valid option, DP_ERROR for a malformed option or record.
  */
 static int dp_dhcpv6_parse_vendor_class(const struct dhcpv6_option *opt,
@@ -412,6 +411,47 @@ static uint16_t dhcpv6_node_process(struct rte_graph *graph,
 	return nb_objs;
 }
 
+/**
+ * Extract the next length-prefixed class-data record and advance the cursor.
+ *
+ * @param record Pointer to the current record header. Advanced to the next
+ * record on success.
+ * @param remaining Number of bytes left in the class option. Updated on success.
+ * @param data Set to the extracted record's payload on success.
+ * @param data_len Set to the extracted record's payload length on success.
+ * @return DP_OK for a valid record, DP_ERROR for a truncated or malformed record.
+ */
+static int dp_dhcpv6_next_class_record(const uint8_t **record,
+									   size_t *remaining,
+									   const uint8_t **data,
+									   size_t *data_len)
+{
+	const uint8_t *cursor = *record;
+	size_t left = *remaining;
+	rte_be16_t record_len_be;
+	size_t record_len;
+
+	if (left < sizeof(record_len_be)) {
+		DPS_LOG_WARNING("Truncated DHCPv6 class record header");
+		return DP_ERROR;
+	}
+	memcpy(&record_len_be, cursor, sizeof(record_len_be));
+	record_len = ntohs(record_len_be);
+	cursor += sizeof(record_len_be);
+	left -= sizeof(record_len_be);
+
+	if (record_len > left) {
+		DPS_LOG_WARNING("Malformed DHCPv6 class record");
+		return DP_ERROR;
+	}
+
+	*data = cursor;
+	*data_len = record_len;
+	*record = cursor + record_len;
+	*remaining = left - record_len;
+	return DP_OK;
+}
+
 static int dp_dhcpv6_parse_user_class(const struct dhcpv6_option *opt,
 									  size_t op_len,
 									  bool *is_ipxe_client)
@@ -432,29 +472,16 @@ static int dp_dhcpv6_parse_user_class(const struct dhcpv6_option *opt,
 	remaining = op_len;
 
 	while (remaining > 0) {
-		rte_be16_t record_len_be;
-		size_t record_len;
+		const uint8_t *data;
+		size_t data_len;
 
-		if (remaining < sizeof(record_len_be)) {
-			DPS_LOG_WARNING("Truncated DHCPv6 USER_CLASS record header");
+		if (DP_FAILED(dp_dhcpv6_next_class_record(&record, &remaining, &data, &data_len)))
 			return DP_ERROR;
-		}
-		memcpy(&record_len_be, record, sizeof(record_len_be));
-		record_len = ntohs(record_len_be);
-		record += sizeof(record_len_be);
-		remaining -= sizeof(record_len_be);
-
-		if (record_len > remaining) {
-			DPS_LOG_WARNING("Malformed DHCPv6 USER_CLASS record");
-			return DP_ERROR;
-		}
-		if (first_record && record_len == DP_USER_CLASS_INF_LEN
-			&& !memcmp(record, DP_USER_CLASS_INF_COMP_STR, DP_USER_CLASS_INF_LEN)
+		if (first_record && data_len == DP_USER_CLASS_INF_LEN
+			&& !memcmp(data, DP_USER_CLASS_INF_COMP_STR, DP_USER_CLASS_INF_LEN)
 		)
 			*is_ipxe_client = true;
 
-		record += record_len;
-		remaining -= record_len;
 		first_record = false;
 	}
 	return DP_OK;
@@ -469,39 +496,26 @@ static int dp_dhcpv6_parse_vendor_class(const struct dhcpv6_option *opt,
 	size_t remaining;
 
 	*is_pxe_client = false;
-	if (op_len < sizeof(opt_vnd->entp_id) + sizeof(opt_vnd->opq_data_len)) {
+	if (op_len < sizeof(opt_vnd->entp_id) + sizeof(rte_be16_t)) {
 		DPS_LOG_WARNING("Malformed DHCPv6 VENDOR_CLASS option");
 		return DP_ERROR;
 	}
 
 	opt_vnd = (const struct dhcpv6_opt_vnd_cls *)opt;
+	record = opt_vnd->data;
 	remaining = op_len - sizeof(opt_vnd->entp_id);
-	record = opt_vnd->opq_data - sizeof(opt_vnd->opq_data_len);
 
 	while (remaining > 0) {
-		rte_be16_t record_len_be;
-		size_t record_len;
+		const uint8_t *data;
+		size_t data_len;
 
-		if (remaining < sizeof(record_len_be)) {
-			DPS_LOG_WARNING("Truncated DHCPv6 VENDOR_CLASS record header");
+		if (DP_FAILED(dp_dhcpv6_next_class_record(&record, &remaining, &data, &data_len)))
 			return DP_ERROR;
-		}
-		memcpy(&record_len_be, record, sizeof(record_len_be));
-		record_len = ntohs(record_len_be);
-		record += sizeof(record_len_be);
-		remaining -= sizeof(record_len_be);
-
-		if (record_len > remaining) {
-			DPS_LOG_WARNING("Malformed DHCPv6 VENDOR_CLASS record");
-			return DP_ERROR;
-		}
-		if (record_len >= DP_VND_CLASS_ID_LEN
-			&& memmem(record, record_len, DP_VND_CLASS_ID_COMP_STR, DP_VND_CLASS_ID_LEN)
-		)
+		if (data_len >= DP_VND_CLASS_ID_LEN
+			&& memmem(data, data_len, DP_VND_CLASS_ID_COMP_STR, DP_VND_CLASS_ID_LEN)
+		) {
 			*is_pxe_client = true;
-
-		record += record_len;
-		remaining -= record_len;
+		}
 	}
 	return DP_OK;
 }
