@@ -159,3 +159,132 @@ def test_dhcpv6_noaddrsavail_confirm_dropped(ipv4only_iface):
 	       DHCP6_Confirm(trid=random.randint(0, 16777215)))
 	answer = srp1(pkt, iface=VM4.tap, type=ETH_P_IPV6, timeout=sniff_timeout)
 	assert answer is None, "Expected no reply for DHCP6_Confirm on IPv4-only interface"
+
+
+def raw_dhcpv6_option(code, data=b"", declared_len=None):
+	if declared_len is None:
+		declared_len = len(data)
+	return struct.pack("!HH", code, declared_len) + data
+
+
+def request_raw_dhcpv6_options(vm, options):
+	pkt = (Ether(dst=ipv6_multicast_mac) / IPv6(dst=gateway_ipv6) / UDP() /
+	       DHCP6_Solicit(trid=random.randint(0, 16777215)) / Raw(options))
+	return srp1(pkt, iface=vm.tap, type=ETH_P_IPV6, timeout=sniff_timeout)
+
+
+def assert_dhcpv6_options_dropped(vm, options):
+	answer = request_raw_dhcpv6_options(vm, options)
+	if answer is not None:
+		answer.show()
+	assert answer is None, "Malformed DHCPv6 options must not receive a response"
+
+
+def test_dhcpv6_raw_clientid_overdeclared_data(prepare_ifaces):
+	# Five bytes on the wire cannot satisfy a CLIENTID header plus five data bytes.
+	assert_dhcpv6_options_dropped(VM1, raw_dhcpv6_option(1, b"\x00", declared_len=5))
+
+
+def test_dhcpv6_raw_exact_final_rapid_commit(prepare_ifaces):
+	# This initially proves parser recognition; the Rapid Commit behavior change
+	# intentionally updates this assertion in the following stacked fix.
+	answer = request_raw_dhcpv6_options(VM1, raw_dhcpv6_option(14))
+	assert answer is not None, "Exact-final Rapid Commit option was not processed"
+	validate_checksums(answer)
+	assert DHCP6_Advertise in answer
+	assert DHCP6OptRapidCommit in answer
+
+
+@pytest.mark.parametrize("options", [
+	pytest.param(b"\x00", id="one-byte-option-header"),
+	pytest.param(b"\x00\x01\x00", id="three-byte-option-header"),
+	pytest.param(raw_dhcpv6_option(16, b"\x00" * 5), id="truncated-vendor-class-fixed-fields"),
+	pytest.param(raw_dhcpv6_option(16, struct.pack("!IH", 343, 0) + b"\x00"),
+	             id="truncated-vendor-class-record-header"),
+	pytest.param(raw_dhcpv6_option(15, b"\x00"), id="truncated-user-class-fixed-fields"),
+	pytest.param(raw_dhcpv6_option(14) + b"\x00", id="tail-after-valid-option"),
+])
+def test_dhcpv6_raw_truncated_options(prepare_ifaces, options):
+	assert_dhcpv6_options_dropped(VM1, options)
+
+
+def test_dhcpv6_raw_vendor_class_search_is_bounded(prepare_ifaces):
+	# Only the first 16 bytes of the marker are opaque data. The final four
+	# bytes are a separate, malformed tail and must never be found by memmem.
+	marker = b"PXEClient:Arch:00007"
+	vendor_data = struct.pack("!IH", 343, len(marker)) + marker[:-4]
+	answer = request_raw_dhcpv6_options(
+		VM1, raw_dhcpv6_option(16, vendor_data) + marker[-4:])
+	assert answer is None or DHCP6OptBootFileUrl not in answer, \
+		"VENDOR_CLASS marker was found outside the option's opaque data"
+
+
+def test_dhcpv6_raw_vendor_class_valid_tail_is_not_opaque_data(prepare_ifaces):
+	# Padding makes the declared vendor-class record complete. The following
+	# option is valid too, so neither walker can hide a memmem bounds regression.
+	marker = b"PXEClient:Arch:00007"
+	vendor_data = (struct.pack("!IH", 343, len(marker)) +
+	               b"A" * 2 + marker[:-2])
+	answer = request_raw_dhcpv6_options(
+		VM1, raw_dhcpv6_option(16, vendor_data) + b"07\x00\x00")
+	assert answer is not None
+	validate_checksums(answer)
+	assert DHCP6_Advertise in answer
+	assert DHCP6OptBootFileUrl not in answer, \
+		"VENDOR_CLASS search consumed the following option"
+
+
+def test_dhcpv6_raw_vendor_class_pxe_in_later_record(prepare_ifaces):
+	marker = b"PXEClient:Arch:00007"
+	vendor_data = (struct.pack("!IH", 343, 1) + b"X" +
+	               struct.pack("!H", len(marker)) + marker)
+	answer = request_raw_dhcpv6_options(
+		VM1, raw_dhcpv6_option(16, vendor_data))
+	assert answer is not None
+	validate_checksums(answer)
+	assert DHCP6_Advertise in answer
+	assert DHCP6OptBootFileUrl in answer, \
+		"Valid PXE record after a short vendor-class record was ignored"
+
+
+def test_dhcpv6_raw_vendor_class_marker_outside_records(prepare_ifaces):
+	marker = b"PXEClient:Arch:00007"
+	vendor_data = (struct.pack("!IH", 343, len(marker)) + b"A" * len(marker) + marker)
+	assert_dhcpv6_options_dropped(VM1, raw_dhcpv6_option(16, vendor_data))
+
+
+@pytest.mark.parametrize("trailing_record", [
+	pytest.param(b"\x00", id="truncated-record-header"),
+	pytest.param(struct.pack("!H", 1), id="overdeclared-record-payload"),
+])
+def test_dhcpv6_raw_vendor_class_validation_continues_after_pxe(prepare_ifaces, trailing_record):
+	marker = b"PXEClient:Arch:00007"
+	vendor_data = struct.pack("!IH", 343, len(marker)) + marker + trailing_record
+	assert_dhcpv6_options_dropped(VM1, raw_dhcpv6_option(16, vendor_data))
+
+
+def test_dhcpv6_raw_user_class_data_is_bounded(prepare_ifaces):
+	# The suboption declares four bytes but only contains "i"; the remaining
+	# marker bytes are a truncated option tail, not USER_CLASS data.
+	user_data = struct.pack("!H", 4) + b"i"
+	answer = request_raw_dhcpv6_options(
+		VM1, raw_dhcpv6_option(15, user_data) + b"PXE")
+	assert answer is None or DHCP6OptBootFileUrl not in answer, \
+		"USER_CLASS comparison read beyond the option data"
+
+
+def test_dhcpv6_raw_user_class_overdeclared_record_is_dropped(prepare_ifaces):
+	# The trailing option is valid, so only USER_CLASS record validation can
+	# reject the declared four-byte payload containing just "iP".
+	user_data = struct.pack("!H", 4) + b"iP"
+	assert_dhcpv6_options_dropped(
+		VM1, raw_dhcpv6_option(15, user_data) + b"XE\x00\x00")
+
+
+@pytest.mark.parametrize("trailing_record", [
+	pytest.param(b"\x00", id="truncated-record-header"),
+	pytest.param(struct.pack("!H", 1), id="overdeclared-record-payload"),
+])
+def test_dhcpv6_raw_user_class_validation_continues_after_ipxe(prepare_ifaces, trailing_record):
+	user_data = struct.pack("!H", 4) + b"iPXE" + trailing_record
+	assert_dhcpv6_options_dropped(VM1, raw_dhcpv6_option(15, user_data))
